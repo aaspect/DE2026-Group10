@@ -70,3 +70,100 @@ WHERE location_key = 'tallinn'
   AND temperature_c = 11.4
   AND cloud_cover_pct = 100
   AND loaded_at = '2026-11-13 00:10:00';
+
+
+-- ---------------------------------------------------------------------------
+-- Elering electricity prices fixture checks (147 bronze rows -> 140 silver, 104 gold)
+-- ---------------------------------------------------------------------------
+
+-- Bronze keeps every loaded row untouched, including the 5 invalid/out-of-bounds rows.
+SELECT throwIf(count() != 147, 'bronze.elering_prices must retain all 147 rows')
+FROM bronze.elering_prices;
+
+-- Silver holds 140 valid deduplicated rows across the 4 uppercase zones; invalid rows are excluded.
+SELECT throwIf(
+    count() != 140
+    OR uniqExact(zone_code) != 4
+    OR countIf(zone_code NOT IN ('EE', 'FI', 'LV', 'LT')) != 0
+    OR countIf(interval_start_utc = '2025-09-29 22:00:00') != 0,
+    'silver.elering_prices must hold 140 valid rows across EE, FI, LV, LT'
+)
+FROM silver.elering_prices;
+
+-- Negative and zero prices survive silver unchanged.
+SELECT throwIf(
+    countIf(interval_start_utc = '2025-09-30 03:00:00' AND price_eur_mwh = -25.5) != 1
+    OR countIf(interval_start_utc = '2025-09-30 04:00:00' AND price_eur_mwh = 0) != 1,
+    'silver.elering_prices must preserve negative (-25.5) and zero (0) prices'
+)
+FROM silver.elering_prices
+WHERE zone_code = 'EE';
+
+-- Newer loaded_at wins over older loaded_at.
+SELECT throwIf(
+    count() != 1,
+    'newer loaded_at must win for overlapping EE 2025-09-30 10:00:00'
+)
+FROM silver.elering_prices
+WHERE zone_code = 'EE'
+  AND interval_start_utc = '2025-09-30 10:00:00'
+  AND price_eur_mwh = 77.75
+  AND loaded_at = '2025-10-02 11:00:00';
+
+-- Same-second loaded_at tie is broken deterministically by larger run_id.
+SELECT throwIf(
+    count() != 1,
+    'larger run_id must win same-second tie for FI 2025-09-30 10:00:00'
+)
+FROM silver.elering_prices
+WHERE zone_code = 'FI'
+  AND interval_start_utc = '2025-09-30 10:00:00'
+  AND price_eur_mwh = 88.25
+  AND run_id = toUUID('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+
+-- dim_bidding_zone holds both SCD type 2 versions (60-min historical + 15-min current) per zone.
+SELECT throwIf(
+    count() != 8
+    OR countIf(mtu_minutes = 60 AND NOT is_current AND valid_to = '2025-09-30 22:00:00') != 4
+    OR countIf(mtu_minutes = 15 AND is_current AND valid_to IS NULL AND valid_from = '2025-09-30 22:00:00') != 4,
+    'gold.dim_bidding_zone must hold 4 historical 60-min and 4 current 15-min rows'
+)
+FROM gold.dim_bidding_zone;
+
+-- dim_interval spans the union of price years (2025) and weather years (2026).
+SELECT throwIf(
+    min(interval_start_utc) != '2025-01-01 00:00:00'
+    OR max(interval_start_utc) != '2026-12-31 23:00:00'
+    OR count() != 17520,
+    'gold.dim_interval must span full years 2025 and 2026 (17520 hours)'
+)
+FROM gold.dim_interval;
+
+-- fact_price has 104 hourly rows: 92 pre-switch (60-min zone keys) and 12 post-switch (15-min zone keys).
+SELECT throwIf(
+    count() != 104
+    OR countIf(z.mtu_minutes = 60) != 92
+    OR countIf(z.mtu_minutes = 15) != 12,
+    'gold.fact_price must link 92 pre-switch hours to 60-min keys and 12 post-switch hours to 15-min keys'
+)
+FROM gold.fact_price AS f
+INNER JOIN gold.dim_bidding_zone AS z ON f.zone_key = z.zone_key;
+
+-- Post-switch 15-minute slots aggregate to exact arithmetic mean and link to the 15-min zone_key.
+SELECT throwIf(
+    count() != 1,
+    'gold.fact_price must aggregate EE 2025-09-30 22:00:00 to exact mean 10.0225 under zone_key=2'
+)
+FROM gold.fact_price
+WHERE zone_key = 2
+  AND interval_start_utc = '2025-09-30 22:00:00'
+  AND abs(price_eur_mwh - 10.0225) < 1e-9;
+
+-- Pre-switch hour 2025-09-30 21:00:00 links to the historical 60-min zone_key=1 for EE.
+SELECT throwIf(
+    count() != 1,
+    'gold.fact_price must link EE 2025-09-30 21:00:00 to historical zone_key=1'
+)
+FROM gold.fact_price
+WHERE zone_key = 1
+  AND interval_start_utc = '2025-09-30 21:00:00';

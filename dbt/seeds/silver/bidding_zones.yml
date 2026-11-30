@@ -1,0 +1,45 @@
+version: 2
+
+seeds:
+  - name: bidding_zones
+    description: >
+      Bidding-zone SCD type 2 reference rows, two rows per zone (historical 60-minute regime
+      before 2025-09-30T22:00:00Z and current 15-minute regime from 2025-09-30T22:00:00Z onward).
+      Derived from ingestion/elering_prices/bidding_zones.toml, because dbt cannot read TOML.
+      The TOML file is the source of truth: update it first, then this CSV. The pytest
+      ingestion/tests/elering_prices/test_bidding_zones_seed.py fails when the two differ.
+    columns:
+      - name: zone_key
+        description: Deterministic surrogate key per zone version (1–8).
+        data_tests:
+          - unique
+          - not_null
+      - name: zone_code
+        description: Uppercase bidding zone code (`EE`, `FI`, `LV`, `LT`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [EE, FI, LV, LT]
+      - name: zone_name
+        description: Human-readable display name (`Estonia`, `Finland`, `Latvia`, `Lithuania`).
+        data_tests:
+          - not_null
+      - name: mtu_minutes
+        description: Market time unit in minutes (`60` or `15`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [60, 15]
+                quote: false
+      - name: valid_from
+        description: ISO-8601 UTC start of the regime (inclusive).
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: ISO-8601 UTC end of the regime (exclusive), or NULL for the current regime.
+      - name: is_current
+        description: "`false` for historical 60-minute rows, `true` for current 15-minute rows."
+        data_tests:
+          - not_null

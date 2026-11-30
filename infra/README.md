@@ -4,7 +4,7 @@ The warehouse has three layers, each a ClickHouse database:
 
 | Layer | Holds | Created by | Written by |
 |---|---|---|---|
-| `bronze` | raw data as ingested, append-only | init scripts in [clickhouse/init/](clickhouse/init/) (`03_*.sql`), once, on a fresh data volume | the ingestion jobs |
+| `bronze` | raw data as ingested, append-only | init scripts in [clickhouse/init/](clickhouse/init/) (`03_*.sql`, `04_*.sql`), once, on a fresh data volume | the ingestion jobs |
 | `silver` | cleaned, typed, deduplicated data | dbt ([../dbt/](../dbt/)) | dbt |
 | `gold` | facts, dimensions and marts | dbt | dbt |
 
@@ -12,18 +12,19 @@ The init scripts also create the read-only account Superset uses. It can read `g
 else. All timestamps are UTC (`DateTime('UTC')`); local time (Europe/Tallinn) appears only in
 `gold.dim_interval` and `gold.mart_past_weather`.
 
-The weather tables below are described as built. The Elering tables at the end are still planned.
+The weather and Elering electricity price tables below are described as built. The remaining
+Elering system tables at the end are still planned.
 
 ```text
-ingestion job ──INSERT──► bronze.open_meteo_weather
-                                │ dbt: read JSON paths, cast, clean, deduplicate
-dbt seed (locations) ──► silver.weather_locations
-                         silver.open_meteo_weather
-                                │
-             ┌──────────────────┼────────────────────┐
-             ▼                  ▼                    ▼
-     gold.dim_location   gold.fact_weather    gold.dim_interval
-             └─────────┬────────┴────────────────────┘
+open_meteo job ──INSERT──► bronze.open_meteo_weather      elering_prices job ──INSERT──► bronze.elering_prices
+                                 │                                                               │
+dbt seed (locations) ──► silver.weather_locations         dbt seed (zones) ──► silver.bidding_zones
+                         silver.open_meteo_weather                             silver.elering_prices
+                                 │                                                       │
+             ┌───────────────────┼───────────────────────┬───────────────────────────────┼──────────────┐
+             ▼                   ▼                       ▼                               ▼              ▼
+     gold.dim_location    gold.fact_weather       gold.dim_interval               gold.fact_price  gold.dim_bidding_zone
+             └─────────┬─────────┴───────────────────────┘
                        ▼
               gold.mart_past_weather ──► Superset "Past weather" dashboard
 ```
@@ -121,8 +122,10 @@ every dbt run, so a configuration change overwrites the old values.
 
 ## gold.dim_interval
 
-Time dimension at 60-minute grain: one row per UTC hour, from 1 January of the earliest year in
-silver weather to 31 December of the latest. Local attributes are Europe/Tallinn.
+Time dimension at 60-minute grain: one row per UTC hour, from 1 January of the earliest year
+across `silver.open_meteo_weather` and `silver.elering_prices` to 31 December of the latest.
+Produces an empty table only when both silver tables are empty. Local attributes are
+Europe/Tallinn.
 
 | Name | Type | Description |
 |---|---|---|
@@ -204,20 +207,108 @@ dashboard's dataset.
 - `NULL` in a value column means the provider gave no value or silver removed an impossible one.
 - **Tests**: the grain is unique; `location_key` and `interval_start_utc` are not null.
 
-## Planned: Elering tables
-
-The bronze tables below are **planned**, not created yet. Each gets its DDL in the feature that
-loads it, and the definitions here will be updated to match then.
-
 ## bronze.elering_prices
+
+Raw Elering day-ahead electricity prices exactly as the ingestion job produced them. DDL:
+[clickhouse/init/04_bronze_elering_prices.sql](clickhouse/init/04_bronze_elering_prices.sql).
 
 | Name | Type | Description |
 |---|---|---|
-| id | serial int | |
-| zone_code | char(2) | Bidding zone (EE, FI, LV, LT) |
-| interval_start_utc | timestamptz | Start of the market interval |
-| price_eur_mwh | numeric | Electricity price EUR/MWh |
-| loaded_at | timestampz | When the row was loaded |
+| record | JSON | Native JSON document holding all six raw record keys as delivered |
+| run_id | UUID | The run that loaded the row; copied from `record.run_id` |
+| mode | LowCardinality(String) | `daily` or `backfill`; copied from `record.mode` |
+| loaded_at | DateTime('UTC') | When the run built its records; identical across all rows of a run |
+
+- **Grain**: one row per bidding zone per delivered market interval per run. The same interval may
+  repeat across runs.
+- **Keys in `record`**: `zone_code` (lower-case provider code, e.g. `"ee"`), `interval_start_utc`
+  (ISO-8601 UTC string), `price_eur_mwh` (number, negative and zero values preserved), `mode`,
+  `run_id`, `loaded_at`.
+- **Append-only**: the job only inserts. One run is one atomic `INSERT ... FORMAT JSONEachRow`
+  statement. Partitioned by month of `loaded_at`, sorted by `(mode, loaded_at, run_id)`.
+- **Freshness**: dbt warns when the newest `loaded_at` is more than 26 hours old
+  (`dbt source freshness`, the `check_bronze_freshness` task).
+
+## silver.bidding_zones
+
+Bidding-zone SCD type 2 reference seed ([../dbt/seeds/silver/bidding_zones.csv](../dbt/seeds/silver/bidding_zones.csv))
+derived from `ingestion/elering_prices/bidding_zones.toml` (two rows per zone: historical 60-min
+and current 15-min regimes split at `2025-09-30T22:00:00Z`). A pytest keeps the two files in sync.
+
+| Name | Type | Description |
+|---|---|---|
+| zone_key | UInt32 | Deterministic surrogate key per zone version (`1`–`8`). Unique, not null |
+| zone_code | LowCardinality(String) | Uppercase bidding zone code (`EE`, `FI`, `LV`, `LT`) |
+| zone_name | String | Display name (`Estonia`, `Finland`, `Latvia`, `Lithuania`) |
+| mtu_minutes | UInt8 | Market time unit in minutes (`60` or `15`) |
+| valid_from | String | ISO-8601 UTC inclusive start of regime |
+| valid_to | Nullable(String) | ISO-8601 UTC exclusive end of regime; `NULL` for current regime |
+| is_current | Bool | `false` for historical 60-min rows, `true` for current 15-min rows |
+
+## silver.elering_prices
+
+Bronze electricity prices, typed, standardized, cleaned, and deduplicated at delivered market
+resolution (60-minute before `2025-09-30T22:00:00Z`, 15-minute from `2025-09-30T22:00:00Z`
+onward). Rebuilt in full on every dbt run.
+
+| Name | Type | From `record` key | Description |
+|---|---|---|---|
+| zone_code | LowCardinality(String) | `upper(trim(record.zone_code))` | Standardized uppercase bidding zone code (`EE`, `FI`, `LV`, `LT`) |
+| interval_start_utc | DateTime('UTC') | `record.interval_start_utc` | Start of the delivered market interval |
+| price_eur_mwh | Float64 | `record.price_eur_mwh` | Day-ahead price in EUR/MWh within `[-500, 5000]`; negative and zero values preserved |
+| run_id | UUID | bronze column | Run identifier of the winning load |
+| loaded_at | DateTime('UTC') | bronze column | UTC load timestamp of the winning load |
+
+- **Grain**: one row per (`zone_code`, `interval_start_utc`). Deduplicated by
+  `ORDER BY loaded_at DESC, run_id DESC LIMIT 1 BY zone_code, interval_start_utc`.
+- **Excluded rows** (stay untouched in bronze): rows with unknown/missing `zone_code`, unparsable
+  `interval_start_utc`, or null/non-finite/out-of-bounds `price_eur_mwh` outside `[-500, 5000]`.
+- **Tests**: unique grain; all columns `not_null`; `zone_code` in `[EE, FI, LV, LT]`;
+  `price_eur_mwh` within `[-500, 5000]`.
+
+## gold.dim_bidding_zone
+
+Bidding-zone dimension (SCD type 2) recording both 60-minute and 15-minute market regimes per
+configured zone. Rebuilt from `silver.bidding_zones` on every dbt run.
+
+| Name | Type | Description |
+|---|---|---|
+| zone_key | UInt32 | Primary key; surrogate key per zone version. Unique, not null (tested) |
+| zone_code | LowCardinality(String) | Natural key (`EE`, `FI`, `LV`, `LT`) |
+| zone_name | String | Display name |
+| mtu_minutes | UInt8 | Market time unit in minutes (`60` or `15`) |
+| valid_from | DateTime('UTC') | Inclusive UTC start of version validity |
+| valid_to | Nullable(DateTime('UTC')) | Exclusive UTC end of version validity; `NULL` for active version |
+| is_current | Bool | `true` for active version, `false` for historical |
+| loaded_at | DateTime('UTC') | When dbt built the row |
+
+- **SCD-2 tests**: `dim_bidding_zone_no_overlapping_windows` and
+  `dim_bidding_zone_one_current_per_zone`.
+
+## gold.fact_price
+
+Hourly day-ahead electricity prices by bidding zone. Pre-switch 60-minute prices pass through
+unchanged; post-switch 15-minute prices are averaged per UTC hour. Linked to the historically
+valid `dim_bidding_zone` version via `[valid_from, valid_to)`.
+
+| Name | Type | Description |
+|---|---|---|
+| interval_key | UInt64 | Foreign key to `dim_interval` (`YYYYMMDDhhmm` UTC) |
+| zone_key | UInt32 | Foreign key to historically valid `dim_bidding_zone` version |
+| interval_start_utc | DateTime('UTC') | Start of the 60-minute UTC interval (`toStartOfHour`) |
+| price_eur_mwh | Float64 | Hourly price (pre-switch) or arithmetic mean of available valid 15-min slots (post-switch) |
+| loaded_at | DateTime('UTC') | Latest silver `loaded_at` among intervals contributing to that hour |
+
+- **Grain**: one row per bidding zone per 60-minute UTC interval.
+- **Tests**: unique `(zone_key, interval_key)` and `(zone_key, interval_start_utc)`; all columns
+  `not_null`; foreign keys to `dim_interval` and `dim_bidding_zone`; `price_eur_mwh` within
+  `[-500, 5000]`; `fact_price_complete_interior_days` (24 hourly rows per active zone for every
+  interior UTC day).
+
+## Planned: Elering system tables
+
+The bronze tables below are **planned**, not created yet. Each gets its DDL in the feature that
+loads it, and the definitions here will be updated to match then.
 
 ## bronze.elering_system
 

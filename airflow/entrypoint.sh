@@ -19,4 +19,7 @@ PYTHON
 # Airflow find its own packages without polluting venvs.
 unset PYTHONPATH
 
+airflow db migrate
+airflow pools set dbt_build 1 "Serialises dbt builds across pipelines so shared tables do not clash."
+
 exec airflow standalone

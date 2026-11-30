@@ -15,7 +15,7 @@ ENGINE = $(if $(findstring podman,$(COMPOSE)),podman,docker)
 
 # Start the whole stack and wait until every service is healthy.
 up:
-	mkdir -p airflow/logs ingestion/output/open_meteo
+	mkdir -p airflow/logs ingestion/output/open_meteo ingestion/output/elering_prices
 	@set -e; \
 	if [ -z "$$AIRFLOW_UID" ] \
 		&& ! grep -qE '^[[:space:]]*AIRFLOW_UID=' .env 2>/dev/null \

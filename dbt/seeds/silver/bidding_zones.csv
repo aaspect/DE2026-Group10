@@ -1,0 +1,9 @@
+zone_key,zone_code,zone_name,mtu_minutes,valid_from,valid_to,is_current
+1,EE,Estonia,60,1970-01-01T00:00:00Z,2025-09-30T22:00:00Z,false
+2,EE,Estonia,15,2025-09-30T22:00:00Z,,true
+3,FI,Finland,60,1970-01-01T00:00:00Z,2025-09-30T22:00:00Z,false
+4,FI,Finland,15,2025-09-30T22:00:00Z,,true
+5,LV,Latvia,60,1970-01-01T00:00:00Z,2025-09-30T22:00:00Z,false
+6,LV,Latvia,15,2025-09-30T22:00:00Z,,true
+7,LT,Lithuania,60,1970-01-01T00:00:00Z,2025-09-30T22:00:00Z,false
+8,LT,Lithuania,15,2025-09-30T22:00:00Z,,true

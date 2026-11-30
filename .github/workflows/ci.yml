@@ -64,12 +64,18 @@ jobs:
       # The stack's init scripts, in file-name order (02_users.sh only adds Superset's account).
       - run: $CLICKHOUSE_CLIENT --multiquery < infra/clickhouse/init/01_databases.sql
       - run: $CLICKHOUSE_CLIENT --multiquery < infra/clickhouse/init/03_bronze_open_meteo_weather.sql
-      # The same input settings as the ingestion job's insert.
+      - run: $CLICKHOUSE_CLIENT --multiquery < infra/clickhouse/init/04_bronze_elering_prices.sql
+      # The same input settings as the ingestion jobs' inserts.
       - run: >-
           $CLICKHOUSE_CLIENT
           --date_time_input_format=best_effort --input_format_try_infer_datetimes=0
           --query "INSERT INTO bronze.open_meteo_weather FORMAT JSONEachRow"
           < dbt/ci/bronze_open_meteo_weather.jsonl
+      - run: >-
+          $CLICKHOUSE_CLIENT
+          --date_time_input_format=best_effort --input_format_try_infer_datetimes=0
+          --query "INSERT INTO bronze.elering_prices FORMAT JSONEachRow"
+          < dbt/ci/bronze_elering_prices.jsonl
       - run: .dbt-venv/bin/dbt build --project-dir dbt
       - run: .dbt-venv/bin/dbt source freshness --project-dir dbt
       - run: $CLICKHOUSE_CLIENT --multiquery < dbt/ci/assert_fixture_results.sql

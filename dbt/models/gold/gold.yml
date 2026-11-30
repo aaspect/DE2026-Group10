@@ -27,9 +27,10 @@ models:
   - name: dim_interval
     description: >
       Time dimension at 60-minute grain, one row per UTC hour, from 1 January of the earliest
-      year in silver weather to 31 December of the latest. Local attributes are Europe/Tallinn.
-      Every UTC hour appears once: on the autumn clock change local hour 3 appears twice on one
-      local date, and on the spring change local hour 3 does not appear.
+      year across silver weather and silver electricity prices to 31 December of the latest.
+      Local attributes are Europe/Tallinn. Every UTC hour appears once: on the autumn clock change
+      local hour 3 appears twice on one local date, and on the spring change local hour 3 does not
+      appear.
     columns:
       - name: interval_key
         description: Primary key; the UTC start as the number YYYYMMDDhhmm, e.g. 202611140000.
@@ -121,3 +122,97 @@ models:
         description: Precipitation, mm, sum over the preceding hour.
       - name: loaded_at
         description: When the values were loaded into bronze, UTC.
+
+  - name: dim_bidding_zone
+    description: >
+      Bidding zone dimension, SCD type 2: one row per bidding zone per historical market regime
+      version (60-minute before 2025-09-30T22:00:00Z, 15-minute from 2025-09-30T22:00:00Z onward).
+      Rebuilt from the `bidding_zones` seed on every run.
+    columns:
+      - name: zone_key
+        description: Primary key; deterministic surrogate key per zone version.
+        data_tests:
+          - unique
+          - not_null
+      - name: zone_code
+        description: Natural key (`EE`, `FI`, `LV`, `LT`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [EE, FI, LV, LT]
+      - name: zone_name
+        description: Human-readable display name (`Estonia`, `Finland`, `Latvia`, `Lithuania`).
+        data_tests:
+          - not_null
+      - name: mtu_minutes
+        description: Market time unit in minutes (`60` or `15`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [60, 15]
+                quote: false
+      - name: valid_from
+        description: Inclusive UTC start of version validity.
+        data_tests:
+          - not_null
+      - name: valid_to
+        description: Exclusive UTC end of version validity; NULL for the active version.
+      - name: is_current
+        description: "`true` for the active version, `false` for historical versions."
+        data_tests:
+          - not_null
+      - name: loaded_at
+        description: UTC timestamp when dbt built the dimension.
+        data_tests:
+          - not_null
+
+  - name: fact_price
+    description: >
+      Day-ahead electricity spot prices by bidding zone. Grain: one row per bidding zone per
+      60-minute UTC interval. Pre-switch 60-minute prices pass through unchanged; post-switch
+      15-minute prices are averaged per UTC hour. Linked to the historically valid
+      `dim_bidding_zone` version via [valid_from, valid_to).
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [zone_key, interval_key]
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [zone_key, interval_start_utc]
+    columns:
+      - name: interval_key
+        description: Foreign key to `dim_interval` (`YYYYMMDDhhmm` UTC).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_interval')
+                field: interval_key
+      - name: zone_key
+        description: Foreign key to the historically valid `dim_bidding_zone` version.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_bidding_zone')
+                field: zone_key
+      - name: interval_start_utc
+        description: Start of the 60-minute UTC interval (`toStartOfHour`).
+        data_tests:
+          - not_null
+      - name: price_eur_mwh
+        description: >
+          Hourly price (pre-switch) or arithmetic mean of available valid 15-minute prices in that
+          hour (post-switch), EUR/MWh. Negative and zero prices preserved.
+        data_tests:
+          - not_null
+          - within_range:
+              arguments:
+                min_value: -500
+                max_value: 5000
+      - name: loaded_at
+        description: Latest silver `loaded_at` among the intervals contributing to that hour, UTC.
+        data_tests:
+          - not_null

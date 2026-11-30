@@ -37,3 +37,36 @@ sources:
               from `record.loaded_at`.
             data_tests:
               - not_null
+
+      - name: elering_prices
+        description: >
+          Raw Elering day-ahead electricity prices as ingested: one row per bidding zone per
+          delivered market interval per run, so the same interval repeats across runs. Created by
+          infra/clickhouse/init/04_bronze_elering_prices.sql and written only by the ingestion
+          job (ingestion/elering_prices), which only inserts.
+        config:
+          loaded_at_field: loaded_at
+          # Day-ahead prices are loaded daily after Nord Pool publication (24h + 2h grace window).
+          # Staleness only warns, it never fails a run.
+          freshness:
+            warn_after: {count: 26, period: hour}
+        columns:
+          - name: record
+            description: >
+              The record as a native JSON document holding zone_code, interval_start_utc,
+              price_eur_mwh, mode, run_id, and loaded_at as delivered, read as `record.<key>`.
+              Timestamps stay strings; typing happens in silver.
+          - name: run_id
+            description: The run that loaded the row; copied from `record.run_id`.
+            data_tests:
+              - not_null
+          - name: mode
+            description: "`daily` or `backfill`; copied from `record.mode`."
+            data_tests:
+              - not_null
+          - name: loaded_at
+            description: >
+              When the run built its records (UTC); the same for every row of a run. Copied
+              from `record.loaded_at`.
+            data_tests:
+              - not_null

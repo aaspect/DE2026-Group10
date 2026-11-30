@@ -89,6 +89,7 @@ with DAG(
         # Runs when the archive ingest was skipped, but not when any ingest failed.
         trigger_rule="none_failed_min_one_success",
         retries=0,
+        pool="dbt_build",
         doc_md=(
             "Runs `dbt build --select silver`: the location seed, `silver.open_meteo_weather` "
             f"and their tests. {NO_RETRIES_NOTE}"
@@ -98,6 +99,7 @@ with DAG(
         task_id="build_gold",
         bash_command=f"{DBT} build {PROJECT} --select gold marts",
         retries=0,
+        pool="dbt_build",
         doc_md=(
             "Runs `dbt build --select gold marts`: `dim_location`, `dim_interval`, "
             "`fact_weather`, `mart_past_weather` and their tests. A failing test skips the "
@@ -106,7 +108,10 @@ with DAG(
     )
     check_bronze_freshness = BashOperator(
         task_id="check_bronze_freshness",
-        bash_command=f"{DBT} source freshness {PROJECT} --select source:bronze.open_meteo_weather",
+        bash_command=(
+            f"{DBT} source freshness {PROJECT} --target-path /tmp/dbt-freshness-open-meteo "
+            "--select source:bronze.open_meteo_weather"
+        ),
         # Staleness matters most when ingestion is failing, so this runs after failed ingests too.
         trigger_rule="all_done",
         retries=0,
