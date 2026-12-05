@@ -11,6 +11,10 @@ with silver_intervals as (
     select interval_start_utc from {{ ref('open_meteo_weather') }}
     union all
     select interval_start_utc from {{ ref('elering_prices') }}
+    union all
+    select interval_start_utc from {{ ref('elering_system') }}
+    union all
+    select interval_start_utc from {{ ref('elering_system_plan') }}
 ),
 
 bounds as (

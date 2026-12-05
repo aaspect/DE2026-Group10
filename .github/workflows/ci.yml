@@ -76,6 +76,17 @@ jobs:
           --date_time_input_format=best_effort --input_format_try_infer_datetimes=0
           --query "INSERT INTO bronze.elering_prices FORMAT JSONEachRow"
           < dbt/ci/bronze_elering_prices.jsonl
+      - run: $CLICKHOUSE_CLIENT --multiquery < infra/clickhouse/init/05_bronze_elering_grid.sql
+      - run: >-
+          $CLICKHOUSE_CLIENT
+          --date_time_input_format=best_effort --input_format_try_infer_datetimes=0
+          --query "INSERT INTO bronze.elering_system FORMAT JSONEachRow"
+          < dbt/ci/bronze_elering_system.jsonl
+      - run: >-
+          $CLICKHOUSE_CLIENT
+          --date_time_input_format=best_effort --input_format_try_infer_datetimes=0
+          --query "INSERT INTO bronze.elering_system_plan FORMAT JSONEachRow"
+          < dbt/ci/bronze_elering_system_plan.jsonl
       - run: .dbt-venv/bin/dbt build --project-dir dbt
       - run: .dbt-venv/bin/dbt source freshness --project-dir dbt
       - run: $CLICKHOUSE_CLIENT --multiquery < dbt/ci/assert_fixture_results.sql

@@ -70,3 +70,70 @@ sources:
               from `record.loaded_at`.
             data_tests:
               - not_null
+
+      - name: elering_system
+        description: >
+          Elering's actual grid feed for Estonia as ingested: one row per delivered 5-minute row
+          per run, so the same interval repeats across runs. Grid frequency is filled on every
+          row, the other values only on rows that start a quarter hour. Before
+          27 November 2025 they are filled only on rows that start a full hour, except solar
+          production, which is delivered per quarter hour throughout. Created by infra/clickhouse/init/05_bronze_elering_grid.sql and
+          written only by the ingestion job (ingestion/elering_grid), which only inserts.
+        config:
+          loaded_at_field: loaded_at
+          # Loaded every hour. Staleness only warns, it never fails a run.
+          freshness:
+            warn_after: {count: 3, period: hour}
+        columns:
+          - name: record
+            description: >
+              The record as a native JSON document, read as `record.<key>`. Keys:
+              `interval_start_utc`, `consumption_mw`, `production_mw`,
+              `renewable_production_mw`, `solar_production_mw`, `losses_mw`,
+              `system_balance_mw`, `ac_balance_mw`, `frequency_hz`, `run_id`, `loaded_at`.
+              Timestamps are strings, numbers are Int64 or Float64, and a `null` value reads
+              as NULL.
+          - name: run_id
+            description: The run that loaded the row; copied from `record.run_id`.
+            data_tests:
+              - not_null
+          - name: loaded_at
+            description: >
+              When the run built its records (UTC); the same for every row of a run. Copied
+              from `record.loaded_at`.
+            data_tests:
+              - not_null
+
+      - name: elering_system_plan
+        description: >
+          Elering's plan feed for Estonia as ingested: one row per interval per series (`plan`
+          or `actual`) per run. Every run is one snapshot of the plan, and all snapshots are
+          kept. Created by infra/clickhouse/init/05_bronze_elering_grid.sql and written only by
+          the ingestion job (ingestion/elering_grid), which only inserts.
+        config:
+          loaded_at_field: loaded_at
+          # Loaded every hour. Staleness only warns, it never fails a run.
+          freshness:
+            warn_after: {count: 3, period: hour}
+        columns:
+          - name: record
+            description: >
+              The record as a native JSON document, read as `record.<key>`. Keys:
+              `interval_start_utc`, `series_type`, `consumption_mw`, `production_mw`,
+              `retrieved_at`, `run_id`, `loaded_at`.
+          - name: run_id
+            description: The run that loaded the row; copied from `record.run_id`.
+            data_tests:
+              - not_null
+          - name: retrieved_at
+            description: >
+              When the run fetched the plan (UTC). The feed has no plan version of its own, so
+              this identifies the plan version. Copied from `record.retrieved_at`.
+            data_tests:
+              - not_null
+          - name: loaded_at
+            description: >
+              When the run built its records (UTC); the same for every row of a run. Copied
+              from `record.loaded_at`.
+            data_tests:
+              - not_null

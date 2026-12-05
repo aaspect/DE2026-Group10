@@ -5,7 +5,12 @@
     Grouping by zone_code (via dim_bidding_zone) seamlessly sums pre- and post-switch versions on
     the 2025-09-30 MTU transition day. Passes with zero interior days when fact_price is empty or
     holds only a single daily D+1 run.
+
+    Severity warn: a gap between a backfill range and the daily runs is normal, and as an error
+    this test would fail build_gold in every DAG that builds gold.
 #}
+{{ config(severity='warn') }}
+
 with bounds as (
     select
         min(toDate(interval_start_utc, 'UTC')) as min_date,

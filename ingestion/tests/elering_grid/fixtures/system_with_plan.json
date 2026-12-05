@@ -1,0 +1,105 @@
+{
+ "success": true,
+ "data": {
+  "real": [
+   {
+    "timestamp": 1795168800,
+    "production": 868.9200,
+    "consumption": 1273.6100,
+    "losses": null,
+    "frequency": 50.0,
+    "system_balance": -404.6900,
+    "ac_balance": 567.8600,
+    "production_renewable": 110.7500,
+    "solar_energy_production": 34.7830
+   },
+   {
+    "timestamp": 1795169700,
+    "production": 851.2800,
+    "consumption": 1196.2400,
+    "losses": null,
+    "frequency": 50.0,
+    "system_balance": -344.8600,
+    "ac_balance": 628.2700,
+    "production_renewable": 108.5000,
+    "solar_energy_production": 38.0820
+   },
+   {
+    "timestamp": 1795170600,
+    "production": 840.0400,
+    "consumption": 1193.6100,
+    "losses": null,
+    "frequency": 50.0,
+    "system_balance": -353.5600,
+    "ac_balance": 639.5100,
+    "production_renewable": 118.8000,
+    "solar_energy_production": 38.6240
+   },
+   {
+    "timestamp": 1795171500,
+    "production": 832.3200,
+    "consumption": 1141.4600,
+    "losses": null,
+    "frequency": 50.0,
+    "system_balance": -309.1300,
+    "ac_balance": 687.5600,
+    "production_renewable": 129.4300,
+    "solar_energy_production": 84.3520
+   }
+  ],
+  "plan": [
+   {
+    "timestamp": 1795168800,
+    "production": 814.6000,
+    "consumption": 1196.6000,
+    "losses": 46.4000,
+    "frequency": 50.0,
+    "system_balance": -399.5000,
+    "ac_balance": 634.0000,
+    "production_renewable": 92.7000,
+    "production_renewable_operator": 136.3350,
+    "solar_energy_forecast": 37.3000,
+    "solar_energy_forecast_operator": 36.7080
+   },
+   {
+    "timestamp": 1795169700,
+    "production": 819.3000,
+    "consumption": 1200.3000,
+    "losses": 46.4000,
+    "frequency": 50.0,
+    "system_balance": -381.0000,
+    "ac_balance": 635.0000,
+    "production_renewable": 91.1000,
+    "production_renewable_operator": 135.5310,
+    "solar_energy_forecast": 35.3000,
+    "solar_energy_forecast_operator": 37.6750
+   },
+   {
+    "timestamp": 1795170600,
+    "production": 810.1000,
+    "consumption": 1221.1000,
+    "losses": 46.4000,
+    "frequency": 50.0,
+    "system_balance": -411.0000,
+    "ac_balance": 605.0000,
+    "production_renewable": 91.8000,
+    "production_renewable_operator": 135.5310,
+    "solar_energy_forecast": 34.0000,
+    "solar_energy_forecast_operator": 37.6750
+   },
+   {
+    "timestamp": 1795171500,
+    "production": 807.7000,
+    "consumption": 1231.7000,
+    "losses": 46.4000,
+    "frequency": 50.0,
+    "system_balance": -424.0000,
+    "ac_balance": 592.0000,
+    "production_renewable": 92.9000,
+    "production_renewable_operator": 136.3350,
+    "solar_energy_forecast": 33.2000,
+    "solar_energy_forecast_operator": 36.7080
+   }
+  ]
+ }
+}
