@@ -36,7 +36,7 @@ Hourly Open-Meteo weather exactly as the ingestion job produced it. DDL:
 
 | Name | Type | Description |
 |---|---|---|
-| record | JSON | The whole record as a native JSON document: every key and value of one run-file line ([output contract](../specs/001-open-meteo-ingestion/contracts/output-file.md)) |
+| record | JSON | The whole record as a native JSON document: every key and value of one run-file line (listed below) |
 | run_id | UUID | The run that loaded the row; copied from `record.run_id` |
 | source_type | LowCardinality(String) | `forecast` or `archive`; copied from the record |
 | loaded_at | DateTime('UTC') | When the run built its records; the same for every row of a run |

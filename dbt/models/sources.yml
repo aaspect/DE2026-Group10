@@ -19,8 +19,8 @@ sources:
         columns:
           - name: record
             description: >
-              The record as a native JSON document: every key and value of one run-file line
-              (specs/001-open-meteo-ingestion/contracts/output-file.md), read as `record.<key>`.
+              The record as a native JSON document: every key and value of one run-file line,
+              read as `record.<key>` (keys listed in infra/README.md).
               Timestamps are strings, numbers are Int64 or Float64, and a `null` value reads
               as NULL.
           - name: run_id

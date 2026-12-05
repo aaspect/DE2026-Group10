@@ -13,7 +13,7 @@ Data flows through ClickHouse layers (`bronze` → `silver` → `gold`), orchest
 Features are developed with [Spec Kit](https://github.com/github/spec-kit).
 
 - Project principles: [.specify/memory/constitution.md](.specify/memory/constitution.md)
-- Feature specs, plans and tasks: [specs/](specs/)
+- Feature specs, plans and research: [specs/](specs/)
 
 Workflow: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`.
 
