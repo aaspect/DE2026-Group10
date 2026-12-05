@@ -19,7 +19,19 @@ Workflow: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/sp
 
 Other commands: `/speckit-constitution` (update principles), `/speckit-checklist` (generate a quality checklist), `/speckit-converge` (add tasks for unbuilt work).
 
-No separate LLM disclosure file is provided, as the specs already cover LLM usage.
+## LLM Disclosure
+
+LLM coding assistants were used throughout this project. Links to individual chat sessions were not
+kept, so LLM use is documented where the work itself is recorded:
+
+- **Features built with Spec Kit** (Open-Meteo ingestion, the pipeline components, the weather
+  proof of concept and the electricity prices pipeline): each spec opens with the original prompt
+  (`Input`) and, where applicable, the clarifications agreed with the model (`Clarifications`), in
+  [specs/](specs/). Example: [specs/003-weather-poc-e2e/spec.md](specs/003-weather-poc-e2e/spec.md).
+- **Project planning**: the Project 2 work split and the task briefs used to start the grid,
+  analytics and report work were drafted with Claude Code.
+- **Other work** (grid pipeline, analytics queries, report): described in the pull requests that
+  added it and in the project report.
 
 ## Running the Stack
 
@@ -53,6 +65,7 @@ make up                # build, start, and wait until all services are healthy
 
 - **Weather pipeline (Open-Meteo)**: end-to-end flow, ingestion options, and Superset dashboard — [docs/weather.md](docs/weather.md)
 - **Electricity prices pipeline (Elering)**: daily day-ahead capture and historical backfill for bidding zones `EE`, `FI`, `LV`, and `LT` into `bronze.elering_prices`, `silver.elering_prices`, `gold.dim_bidding_zone`, shared `gold.dim_interval`, and `gold.fact_price` (60-minute grain).
+- **Grid pipeline (Elering)**: hourly capture and backfill of Estonian measured and planned consumption and production into `bronze.elering_system`, `bronze.elering_system_plan`, `silver.elering_system`, `silver.elering_system_plan`, and `gold.fact_grid` (60-minute grain per series type) — [docs/grid.md](docs/grid.md)
 - **Data dictionary**: bronze, silver, gold, and mart schemas — [infra/README.md](infra/README.md)
 - **Warehouse DDL & models**: ClickHouse init scripts in [infra/clickhouse/init/](infra/clickhouse/init/) and dbt models in [dbt/models/](dbt/models/)
 - **Example queries**: [docs/examples.sql](docs/examples.sql)
