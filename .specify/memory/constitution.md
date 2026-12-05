@@ -93,8 +93,15 @@ graders and teammates.
 - Every pull request MUST be reviewed by at least one other team member and pass CI (lint,
   tests, dbt tests where applicable) before merging.
 - Reviewers check compliance with this constitution, in particular clean code (I), test updates
-  rather than added regression tests (IV) and the data model layering (V).
+  rather than added regression tests (IV), data model layering (V), and keeping the root
+  `README.md` free of spec-specific additions.
 - Pull requests SHOULD be small and focused on one change.
+- New feature specs and implementations MUST NOT add spec- or feature-specific details (such as
+  pipeline overviews, CLI usage, environment variables, or DAG instructions) to the repository
+  root `README.md`. The root `README.md` MUST stay limited to project-level overview,
+  architecture, development workflow, and running the local stack. Feature documentation belongs
+  in `specs/<feature>/`, warehouse schemas in `infra/README.md`, and standalone guides under
+  `docs/` only when explicitly requested.
 
 ## Governance
 
@@ -108,4 +115,4 @@ graders and teammates.
 - Any deviation from a principle MUST be justified in the pull request description; unjustified
   complexity is grounds to request changes.
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-10 | **Last Amended**: 2026-11-14
+**Version**: 1.1.0 | **Ratified**: 2026-11-10 | **Last Amended**: 2026-12-05
