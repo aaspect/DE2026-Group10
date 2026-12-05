@@ -33,10 +33,11 @@ kept, so LLM use is documented where the work itself is recorded:
 - **Other work** (grid pipeline, analytics queries, report): described in the pull requests that
   added it and in the project report.
 
-## Quick Start for Testers
+## Running the Project
 
-Follow these steps to run the whole project on your own computer, from an empty machine to
-query results. It takes about 15 minutes, most of it the first image build.
+The whole stack (Postgres, ClickHouse, Airflow with dbt, and Superset) runs locally with Docker
+Compose or Podman Compose. Follow these steps to go from an empty machine to query results. It
+takes about 15 minutes, most of it the first image build.
 
 ### 1. Install the prerequisites
 
@@ -45,6 +46,7 @@ query results. It takes about 15 minutes, most of it the first image build.
 - **git** and **make**. On macOS, run `xcode-select --install` if they are missing. On Windows,
   run every command below inside WSL 2 (Ubuntu), with Docker Desktop's WSL integration on.
 - Free ports `8080`, `8088`, `8123` and `5432`. If one is taken, change it in `.env` in step 3.
+- Podman works instead of Docker; see [Using Podman](#using-podman).
 
 Check that Docker is running:
 
@@ -163,6 +165,34 @@ make down
 This stops the stack and keeps the data, so `make up` brings it back as it was. To delete all
 data and start from scratch, run `make reset` instead.
 
+### Make commands
+
+| Command | What it does |
+|---|---|
+| `make up` / `make down` | Start (and wait until healthy) or stop the stack. Data is kept. |
+| `make reset` | Stop the stack and delete all warehouse and metadata volumes. |
+| `make ps` / `make logs` | Show service health or follow all service logs. |
+| `make dbt-debug` / `make dbt-build` | Check the dbt connection, or build and test all dbt models. |
+| `make lint` / `make format` / `make test` | Lint, format and test the Python code. |
+
+### Services and logins
+
+The logins are set in `.env`; the defaults are shown in brackets.
+
+| Service | URL | Login |
+|---|---|---|
+| Airflow | <http://localhost:8080> | `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` (`admin` / `admin`) |
+| Superset | <http://localhost:8088> | `SUPERSET_ADMIN_USER` / `SUPERSET_ADMIN_PASSWORD` (`admin` / `admin`) |
+| ClickHouse (HTTP) | <http://localhost:8123> | `CLICKHOUSE_USER` / `CLICKHOUSE_PASSWORD` (`pipeline` / `pipeline`) |
+| Postgres | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` (`postgres` / `postgres`) |
+
+### Using Podman
+
+The `Makefile` detects `docker compose`, `podman-compose` or `podman compose` on its own; set
+`COMPOSE=...` to choose one. On rootless Podman, `AIRFLOW_UID=0` is set automatically unless
+`.env` defines it. In the commands of steps 5, 7 and 8, write `podman compose` (or
+`podman-compose`) instead of `docker compose`.
+
 ### Troubleshooting
 
 | Problem | Fix |
@@ -172,34 +202,6 @@ data and start from scratch, run `make reset` instead.
 | A container stops or restarts during a run | Docker is short of memory. Raise it in Docker Desktop → Settings → Resources. |
 | A pipeline run fails | In Airflow, open the failed task and read its log. A failed ingest is often a temporary provider problem: trigger the run again. |
 | A table does not exist after updating the code | New bronze tables are only created on a fresh data volume. Run `make reset`, then repeat from step 4. |
-
-## Running the Stack
-
-The stack runs locally with Docker Compose or Podman Compose (Postgres, ClickHouse, Airflow + dbt, Superset).
-
-**Prerequisites**: Docker (Compose v2) or Podman (`podman-compose` / `podman compose`), `make`, at least 4 GB RAM (8 GB comfortable), and free ports `8080`, `8088`, `8123`, `5432` (configurable in `.env`).
-
-```bash
-cp .env.example .env   # local placeholders only (git-ignored); on Linux Docker also set AIRFLOW_UID=$(id -u)
-make up                # build, start, and wait until all services are healthy
-```
-
-`Makefile` auto-detects `docker compose`, `podman-compose`, or `podman compose` (override via `COMPOSE=...`). On rootless Podman, `AIRFLOW_UID=0` is set automatically unless defined in `.env`.
-
-| Command | What it does |
-|---|---|
-| `make up` / `make down` | Start (and wait until healthy) or stop the stack (data is kept). |
-| `make reset` | Stop the stack and delete all warehouse and metadata volumes. |
-| `make ps` / `make logs` | Show service health or follow all service logs. |
-| `make dbt-debug` / `make dbt-build` | Verify dbt connection or build and test all dbt models. |
-| `make lint` / `make format` / `make test` | Lint, format, and test Python code. |
-
-| Service | URL | Default login (`.env`) |
-|---|---|---|
-| Airflow | <http://localhost:8080> | `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` (`admin` / `admin`) |
-| Superset | <http://localhost:8088> | `SUPERSET_ADMIN_USER` / `SUPERSET_ADMIN_PASSWORD` (`admin` / `admin`) |
-| ClickHouse (HTTP) | <http://localhost:8123> | `CLICKHOUSE_USER` / `CLICKHOUSE_PASSWORD` (`pipeline` / `pipeline`) |
-| Postgres | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` (`postgres` / `postgres`) |
 
 ## Pipelines & Documentation
 

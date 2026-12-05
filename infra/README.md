@@ -138,7 +138,7 @@ every dbt run, so a configuration change overwrites the old values.
 | location_key | String | Primary key; the configured location id. Unique, not null (tested) |
 | location_name | String | Display name |
 | latitude | Float64 | Configured point, not the provider's grid point |
-| longitude | Float64 | |
+| longitude | Float64 | Configured point, not the provider's grid point |
 | zone_code | LowCardinality(String) | Bidding zone |
 | location_role | LowCardinality(String) | `demand`, `solar` or `wind` |
 | loaded_at | DateTime('UTC') | When dbt built the row |
@@ -218,7 +218,7 @@ dashboard's dataset.
 | local_date | Date | Tallinn date |
 | local_hour | UInt8 | Tallinn hour, 0–23 |
 | day_of_week | UInt8 | 1 = Monday |
-| is_weekend | Bool | |
+| is_weekend | Bool | True on Saturday and Sunday (Tallinn date) |
 | temperature_c | Nullable(Float64) | Air temperature at 2 m, °C |
 | wind_speed_ms | Nullable(Float64) | Wind speed at 10 m, m/s |
 | wind_direction_deg | Nullable(Float64) | Wind direction at 10 m, 0–360° |
