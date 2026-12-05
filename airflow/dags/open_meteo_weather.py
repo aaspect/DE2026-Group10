@@ -2,10 +2,10 @@
 
 - **Ingest**: the job in `ingestion/open_meteo` fetches the weather and inserts each run's records
   into `bronze.open_meteo_weather`.
-- **Build silver**: dbt builds only `silver.weather_locations` and `silver.open_meteo_weather`
-  with cautious indirect selection, and runs their tests.
+- **Build silver**: dbt builds only `silver.weather_locations` and `silver.open_meteo_weather`,
+  and runs their tests.
 - **Build gold**: dbt builds only `gold.dim_location`, `gold.dim_interval`, `gold.fact_weather`,
-  and `gold.mart_past_weather` with cautious indirect selection, and runs their tests.
+  and `gold.mart_past_weather`, and runs their tests.
 - **Check bronze freshness**: dbt warns when the newest load is older than 6 hours. It runs after
   the ingest tasks whatever their outcome, and nothing waits for it.
 
@@ -39,7 +39,6 @@ INGEST_ARCHIVE_ONCE_A_DAY = (
 
 DBT = "env -u PYTHONPATH /opt/venvs/dbt/bin/dbt"
 PROJECT = "--project-dir /opt/dbt"
-INDIRECT_SELECTION = "--indirect-selection cautious"
 NO_RETRIES_NOTE = (
     "No retries: a failed model or test is not a temporary problem, and a retry would only "
     "rebuild the same failing models."
@@ -86,35 +85,31 @@ with DAG(
 
     build_silver = BashOperator(
         task_id="build_silver",
-        bash_command=(
-            f"{DBT} build {PROJECT} --select weather_locations open_meteo_weather "
-            f"{INDIRECT_SELECTION}"
-        ),
+        bash_command=f"{DBT} build {PROJECT} --select weather_locations open_meteo_weather",
         # Runs when the archive ingest was skipped, but not when any ingest failed.
         trigger_rule="none_failed_min_one_success",
         retries=0,
         pool="dbt_build",
         doc_md=(
-            "Runs `dbt build --select weather_locations open_meteo_weather "
-            "--indirect-selection cautious`: the weather locations seed, "
-            "`silver.open_meteo_weather`, and their tests. Serialised via the `dbt_build` pool. "
-            f"{NO_RETRIES_NOTE}"
+            "Runs `dbt build --select weather_locations open_meteo_weather`: the weather "
+            "locations seed, `silver.open_meteo_weather`, and their tests. Serialised via the "
+            f"`dbt_build` pool. {NO_RETRIES_NOTE}"
         ),
     )
     build_gold = BashOperator(
         task_id="build_gold",
         bash_command=(
             f"{DBT} build {PROJECT} --select dim_location dim_interval fact_weather "
-            f"mart_past_weather {INDIRECT_SELECTION}"
+            "mart_past_weather"
         ),
         retries=0,
         pool="dbt_build",
         doc_md=(
-            "Runs `dbt build --select dim_location dim_interval fact_weather mart_past_weather "
-            "--indirect-selection cautious`: weather gold dimensions/facts, calendar-generated "
-            "`dim_interval`, `mart_past_weather`, and their tests (excluding electricity price "
-            "and grid models and tests). Serialised via the `dbt_build` pool. A failing test "
-            f"skips the models downstream of it, which keep their last good data. {NO_RETRIES_NOTE}"
+            "Runs `dbt build --select dim_location dim_interval fact_weather mart_past_weather`: "
+            "weather gold dimensions/facts, calendar-generated `dim_interval`, "
+            "`mart_past_weather`, and their tests (excluding electricity price and grid models "
+            "and tests). Serialised via the `dbt_build` pool. A failing test skips the models "
+            f"downstream of it, which keep their last good data. {NO_RETRIES_NOTE}"
         ),
     )
     check_bronze_freshness = BashOperator(

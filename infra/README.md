@@ -40,8 +40,9 @@ elering_grid job ──INSERT──► bronze.elering_system        bronze.eleri
 ```
 
 Each Airflow pipeline builds and tests only its own data source's models plus shared
-`gold.dim_interval` using `--indirect-selection cautious` (so no pipeline triggers another's
-models or cross-table `relationships` tests), serialised via the 1-slot `dbt_build` pool:
+`gold.dim_interval` (with `indirect_selection: cautious` in
+[../dbt/dbt_project.yml](../dbt/dbt_project.yml) so no pipeline triggers another's models or
+cross-table `relationships` tests), serialised via the 1-slot `dbt_build` pool:
 
 - **`open_meteo_weather`**: `build_silver` builds `silver.weather_locations` and
   `silver.open_meteo_weather`; `build_gold` builds `gold.dim_location`, `gold.dim_interval`,

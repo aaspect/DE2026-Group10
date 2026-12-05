@@ -3,10 +3,9 @@
 - **Ingest**: the job in `ingestion/elering_grid` fetches Estonian grid data and inserts each run's
   records into bronze. `ingest_actual` loads the measured values into `bronze.elering_system`,
   `ingest_plan` loads a snapshot of the plan into `bronze.elering_system_plan`.
-- **Build silver**: dbt builds only `silver.elering_system` and `silver.elering_system_plan` with
-  cautious indirect selection, and runs their tests.
-- **Build gold**: dbt builds only `gold.dim_interval` and `gold.fact_grid` with cautious indirect
-  selection, and runs their tests.
+- **Build silver**: dbt builds only `silver.elering_system` and `silver.elering_system_plan`,
+  and runs their tests.
+- **Build gold**: dbt builds only `gold.dim_interval` and `gold.fact_grid`, and runs their tests.
 - **Check bronze freshness**: dbt warns when the newest load is older than 3 hours. It runs after
   the ingest tasks whatever their outcome, and nothing waits for it.
 
@@ -44,7 +43,6 @@ BACKFILL_ENV = {
 
 DBT = "env -u PYTHONPATH /opt/venvs/dbt/bin/dbt"
 PROJECT = "--project-dir /opt/dbt"
-INDIRECT_SELECTION = "--indirect-selection cautious"
 GRID_SOURCES = "source:bronze.elering_system source:bronze.elering_system_plan"
 # Its own target path, so the freshness check never writes into /opt/dbt/target during a build.
 FRESHNESS_TARGET = "--target-path /tmp/dbt-freshness-elering-grid"
@@ -107,30 +105,25 @@ with DAG(
 
     build_silver = BashOperator(
         task_id="build_silver",
-        bash_command=(
-            f"{DBT} build {PROJECT} --select elering_system elering_system_plan "
-            f"{INDIRECT_SELECTION}"
-        ),
+        bash_command=f"{DBT} build {PROJECT} --select elering_system elering_system_plan",
         pool=DBT_BUILD_POOL,
         retries=0,
         doc_md=(
-            "Runs `dbt build --select elering_system elering_system_plan "
-            "--indirect-selection cautious`: `silver.elering_system`, "
-            "`silver.elering_system_plan`, and their tests. Serialised via the `dbt_build` pool. "
-            f"{NO_RETRIES_NOTE}"
+            "Runs `dbt build --select elering_system elering_system_plan`: "
+            "`silver.elering_system`, `silver.elering_system_plan`, and their tests. Serialised "
+            f"via the `dbt_build` pool. {NO_RETRIES_NOTE}"
         ),
     )
     build_gold = BashOperator(
         task_id="build_gold",
-        bash_command=f"{DBT} build {PROJECT} --select dim_interval fact_grid {INDIRECT_SELECTION}",
+        bash_command=f"{DBT} build {PROJECT} --select dim_interval fact_grid",
         pool=DBT_BUILD_POOL,
         retries=0,
         doc_md=(
-            "Runs `dbt build --select dim_interval fact_grid --indirect-selection cautious`: "
-            "calendar-generated `dim_interval`, `fact_grid`, and their tests (excluding weather "
-            "and electricity price models and tests). Serialised via the `dbt_build` pool. "
-            "A failing test skips the models downstream of it, which keep their last good data. "
-            f"{NO_RETRIES_NOTE}"
+            "Runs `dbt build --select dim_interval fact_grid`: calendar-generated "
+            "`dim_interval`, `fact_grid`, and their tests (excluding weather and electricity "
+            "price models and tests). Serialised via the `dbt_build` pool. A failing test skips "
+            f"the models downstream of it, which keep their last good data. {NO_RETRIES_NOTE}"
         ),
     )
     check_bronze_freshness = BashOperator(

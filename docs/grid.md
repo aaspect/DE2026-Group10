@@ -55,8 +55,8 @@ All tables are described in the [data dictionary](../infra/README.md).
 |---|---|
 | `ingest_actual` | Fetches the actual feed, validates it and inserts the run into `bronze.elering_system` with one statement. |
 | `ingest_plan` | Fetches the plan feed and inserts one snapshot of the plan into `bronze.elering_system_plan`. |
-| `build_silver` | `dbt build --select elering_system elering_system_plan --indirect-selection cautious`: both grid silver models and their tests. Runs in the `dbt_build` pool. |
-| `build_gold` | `dbt build --select dim_interval fact_grid --indirect-selection cautious`: calendar-generated `dim_interval`, `fact_grid`, and their tests. Runs in the `dbt_build` pool. |
+| `build_silver` | `dbt build --select elering_system elering_system_plan`: both grid silver models and their tests. Runs in the `dbt_build` pool. |
+| `build_gold` | `dbt build --select dim_interval fact_grid`: calendar-generated `dim_interval`, `fact_grid`, and their tests. Runs in the `dbt_build` pool. |
 | `check_bronze_freshness` | Warns in its log when the newest grid load is older than 3 hours. Runs even when an ingest failed, and never fails because of stale data. |
 
 A backfill is split into requests of at most 31 days, and all of them form one run and one
