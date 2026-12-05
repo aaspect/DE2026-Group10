@@ -26,8 +26,10 @@ models:
 
   - name: dim_interval
     description: >
-      Time dimension at 60-minute grain, one row per UTC hour, from 1 January of the earliest
-      year across silver weather, electricity prices and grid data to 31 December of the latest.
+      Standalone calendar-generated time dimension at 60-minute grain with zero upstream silver or
+      bronze dependencies: one row per contiguous UTC hour from 1 January 00:00:00 UTC of
+      `dim_interval_start_year` through 31 December 23:00:00 UTC of `dim_interval_end_year`
+      (defaults to `2024`–`2027` in `dbt/dbt_project.yml` `vars`, overridable via `--vars`).
       Local attributes are Europe/Tallinn. Every UTC hour appears once: on the autumn clock change
       local hour 3 appears twice on one local date, and on the spring change local hour 3 does not
       appear.

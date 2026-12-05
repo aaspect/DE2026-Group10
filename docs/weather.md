@@ -34,8 +34,8 @@ All layer tables are described in the [data dictionary](../infra/README.md).
 |---|---|
 | `ingest_forecast` | Fetches the 3-day forecast and inserts the run into `bronze.open_meteo_weather`. |
 | `ingest_archive` | Fetches the last 7 days of observed weather. Runs on the 00:00 UTC run, or on a manual run with `archive` enabled; otherwise skipped. |
-| `build_silver` | `dbt build --select silver`: location seed, `silver.open_meteo_weather`, and tests. |
-| `build_gold` | `dbt build --select gold marts`: dimensions, `fact_weather`, `mart_past_weather`, and tests. |
+| `build_silver` | `dbt build --select weather_locations open_meteo_weather`: location seed, `silver.open_meteo_weather`, and tests. Runs in the `dbt_build` pool. |
+| `build_gold` | `dbt build --select dim_location dim_interval fact_weather mart_past_weather`: weather dimensions, calendar-generated `dim_interval`, `fact_weather`, `mart_past_weather`, and tests. Runs in the `dbt_build` pool. |
 | `check_bronze_freshness` | Warns in its log when the newest load is older than 6 hours. Runs even when an ingest failed, and never fails because of stale data. |
 
 A failed ingest stops the builds, and a failed dbt test stops the models after it, so the dashboard keeps showing the last good data. Switching the DAG on starts the most recent scheduled run right away, so a first manual trigger shows two runs.

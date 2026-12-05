@@ -2,9 +2,10 @@
 
 - **Ingest**: the job in `ingestion/elering_prices` fetches day-ahead electricity prices for EE,
   FI, LV, and LT and inserts each run's records into `bronze.elering_prices` atomically.
-- **Build silver**: dbt builds the reference seeds and silver models (including
-  `silver.bidding_zones` and `silver.elering_prices`) and runs their tests.
-- **Build gold**: dbt builds `dim_bidding_zone`, `dim_interval`, `fact_price`, and their tests.
+- **Build silver**: dbt builds only `silver.bidding_zones` and `silver.elering_prices`, and runs
+  their tests.
+- **Build gold**: dbt builds only `gold.dim_bidding_zone`, `gold.dim_interval`, and
+  `gold.fact_price`, and runs their tests.
 - **Check bronze freshness**: dbt warns when the newest load is older than 26 hours. It runs after
   `ingest_prices` whatever its outcome, and nothing waits for it.
 
@@ -89,24 +90,28 @@ with DAG(
 
     build_silver = BashOperator(
         task_id="build_silver",
-        bash_command=f"{DBT} build {PROJECT} --select silver",
+        bash_command=f"{DBT} build {PROJECT} --select bidding_zones elering_prices",
         retries=0,
         pool="dbt_build",
         doc_md=(
-            "Runs `dbt build --select silver`: reference seeds, silver models, and their tests. "
-            f"Serialised via the `dbt_build` pool. {NO_RETRIES_NOTE}"
+            "Runs `dbt build --select bidding_zones elering_prices`: the bidding zones seed, "
+            "`silver.elering_prices`, and their tests. Serialised via the `dbt_build` pool. "
+            f"{NO_RETRIES_NOTE}"
         ),
     )
 
     build_gold = BashOperator(
         task_id="build_gold",
-        bash_command=f"{DBT} build {PROJECT} --select gold",
+        # Scoped to prices gold; dim_interval is needed for fact_price's FK test and fresh DBs.
+        bash_command=f"{DBT} build {PROJECT} --select dim_bidding_zone dim_interval fact_price",
         retries=0,
         pool="dbt_build",
         doc_md=(
-            "Runs `dbt build --select gold`: `dim_bidding_zone`, `dim_interval`, `fact_price`, "
-            "and their tests. Serialised via the `dbt_build` pool. A failing test skips downstream "
-            f"models, which keep their last good data. {NO_RETRIES_NOTE}"
+            "Runs `dbt build --select dim_bidding_zone dim_interval fact_price`: "
+            "`dim_bidding_zone`, calendar-generated `dim_interval`, `fact_price`, and their "
+            "tests (excluding weather and grid models and tests). Serialised via the "
+            "`dbt_build` pool. A failing test skips downstream models, which keep their last "
+            f"good data. {NO_RETRIES_NOTE}"
         ),
     )
 

@@ -20,20 +20,37 @@ open_meteo job ──INSERT──► bronze.open_meteo_weather      elering_pric
 dbt seed (locations) ──► silver.weather_locations         dbt seed (zones) ──► silver.bidding_zones
                          silver.open_meteo_weather                             silver.elering_prices
                                  │                                                       │
-             ┌───────────────────┼───────────────────────┬───────────────────────────────┼──────────────┐
-             ▼                   ▼                       ▼                               ▼              ▼
-     gold.dim_location    gold.fact_weather       gold.dim_interval               gold.fact_price  gold.dim_bidding_zone
-             └─────────┬─────────┴───────────────────────┘
-                       ▼
-              gold.mart_past_weather ──► Superset "Past weather" dashboard
+               ┌─────────────────┴───────────────┐                   ┌───────────────────┴──────────────┐
+               ▼                                 ▼                   ▼                                  ▼
+       gold.dim_location                 gold.fact_weather    gold.fact_price                 gold.dim_bidding_zone
+               │                                 │    ▲         ▲
+               │                                 │    │ (FK)    │ (FK)
+               │                                 │  gold.dim_interval (calendar-generated, 2024–2027)
+               │                                 │    │
+               └────────────────┬────────────────┴────┘
+                                ▼
+                       gold.mart_past_weather ──► Superset "Past weather" dashboard
 
 elering_grid job ──INSERT──► bronze.elering_system        bronze.elering_system_plan
                                    │ dbt: read JSON paths, cast, deduplicate (latest load / snapshot)
                             silver.elering_system         silver.elering_system_plan
                                    └──────────────┬────────────────┘
                                                   ▼ hourly average, renewable share
-                                           gold.fact_grid ──► gold.dim_interval (by interval_key)
+                                           gold.fact_grid ──► gold.dim_interval (FK, by interval_key)
 ```
+
+Each Airflow pipeline builds and tests only its own data source's models plus shared
+`gold.dim_interval` (with `indirect_selection: cautious` in
+[../dbt/dbt_project.yml](../dbt/dbt_project.yml) so no pipeline triggers another's models or
+cross-table `relationships` tests), serialised via the 1-slot `dbt_build` pool:
+
+- **`open_meteo_weather`**: `build_silver` builds `silver.weather_locations` and
+  `silver.open_meteo_weather`; `build_gold` builds `gold.dim_location`, `gold.dim_interval`,
+  `gold.fact_weather`, and `gold.mart_past_weather`.
+- **`elering_prices`**: `build_silver` builds `silver.bidding_zones` and `silver.elering_prices`;
+  `build_gold` builds `gold.dim_bidding_zone`, `gold.dim_interval`, and `gold.fact_price`.
+- **`elering_grid`**: `build_silver` builds `silver.elering_system` and
+  `silver.elering_system_plan`; `build_gold` builds `gold.dim_interval` and `gold.fact_grid`.
 
 ## bronze.open_meteo_weather
 
@@ -128,11 +145,13 @@ every dbt run, so a configuration change overwrites the old values.
 
 ## gold.dim_interval
 
-Time dimension at 60-minute grain: one row per UTC hour, from 1 January of the earliest year
-across `silver.open_meteo_weather`, `silver.elering_prices`, `silver.elering_system` and
-`silver.elering_system_plan` to 31 December of the latest. Produces an empty table only when all
-of them are empty. Local attributes are
-Europe/Tallinn.
+Standalone calendar-generated time dimension at 60-minute grain with zero upstream bronze or silver
+dependencies: one row per contiguous UTC hour from `00:00:00 UTC` on 1 January of
+`dim_interval_start_year` through `23:00:00 UTC` on 31 December of `dim_interval_end_year`.
+Defaults to `2024`–`2027` inclusive (`35,064` UTC hours, covering leap year `2024` and non-leap
+years `2025`–`2027`) via `vars:` in [../dbt/dbt_project.yml](../dbt/dbt_project.yml) and can be
+overridden at build time with `--vars`. Populates the full configured calendar span even when all
+bronze and silver tables are empty. Local attributes are Europe/Tallinn.
 
 | Name | Type | Description |
 |---|---|---|

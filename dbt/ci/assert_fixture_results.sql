@@ -130,12 +130,19 @@ SELECT throwIf(
 )
 FROM gold.dim_bidding_zone;
 
--- dim_interval spans the union of price years (2025) and weather years (2026).
+-- dim_interval is calendar-generated for default years 2024–2027 (35,064 UTC hours),
+-- covering leap year 2024 (8,784 hours including 2024-02-29) and Europe/Tallinn DST transitions.
 SELECT throwIf(
-    min(interval_start_utc) != '2025-01-01 00:00:00'
-    OR max(interval_start_utc) != '2026-12-31 23:00:00'
-    OR count() != 17520,
-    'gold.dim_interval must span full years 2025 and 2026 (17520 hours)'
+    min(interval_start_utc) != '2024-01-01 00:00:00'
+    OR max(interval_start_utc) != '2027-12-31 23:00:00'
+    OR count() != 35064
+    OR countIf(toYear(interval_start_utc) = 2024) != 8784
+    OR countIf(toDate(interval_start_utc) = '2024-02-29') != 24
+    OR countIf(local_date = '2026-03-29') != 23
+    OR countIf(local_date = '2026-03-29' AND local_hour = 3) != 0
+    OR countIf(local_date = '2026-10-25') != 25
+    OR countIf(local_date = '2026-10-25' AND local_hour = 3) != 2,
+    'gold.dim_interval must span full years 2024–2027 (35064 hours) with leap year 2024 and Europe/Tallinn DST transitions'
 )
 FROM gold.dim_interval;
 

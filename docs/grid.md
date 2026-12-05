@@ -17,8 +17,8 @@ Elering /api/system/with-plan ─► ingest_plan ───► bronze.elering_sys
 - **Warehouse**: `bronze.elering_system` and `bronze.elering_system_plan`, created by
   [infra/clickhouse/init/05_bronze_elering_grid.sql](../infra/clickhouse/init/05_bronze_elering_grid.sql).
 - **Airflow**: DAG `elering_grid` (paused by default), scheduled every hour at minute 20 (UTC).
-- **dbt**: `silver.elering_system`, `silver.elering_system_plan`, `gold.fact_grid` and their
-  tests; `gold.dim_interval` takes the grid years into its range.
+- **dbt**: `silver.elering_system`, `silver.elering_system_plan`, `gold.fact_grid`, shared
+  calendar-generated `gold.dim_interval`, and their tests.
 
 All tables are described in the [data dictionary](../infra/README.md).
 
@@ -55,8 +55,8 @@ All tables are described in the [data dictionary](../infra/README.md).
 |---|---|
 | `ingest_actual` | Fetches the actual feed, validates it and inserts the run into `bronze.elering_system` with one statement. |
 | `ingest_plan` | Fetches the plan feed and inserts one snapshot of the plan into `bronze.elering_system_plan`. |
-| `build_silver` | `dbt build --select silver`: every silver model and its tests. Runs in the `dbt_build` pool. |
-| `build_gold` | `dbt build --select gold`: dimensions, facts including `fact_grid`, and their tests. Runs in the `dbt_build` pool. |
+| `build_silver` | `dbt build --select elering_system elering_system_plan`: both grid silver models and their tests. Runs in the `dbt_build` pool. |
+| `build_gold` | `dbt build --select dim_interval fact_grid`: calendar-generated `dim_interval`, `fact_grid`, and their tests. Runs in the `dbt_build` pool. |
 | `check_bronze_freshness` | Warns in its log when the newest grid load is older than 3 hours. Runs even when an ingest failed, and never fails because of stale data. |
 
 A backfill is split into requests of at most 31 days, and all of them form one run and one
