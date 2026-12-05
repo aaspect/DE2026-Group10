@@ -4,7 +4,7 @@ The warehouse has three layers, each a ClickHouse database:
 
 | Layer | Holds | Created by | Written by |
 |---|---|---|---|
-| `bronze` | raw data as ingested, append-only | init scripts in [clickhouse/init/](clickhouse/init/) (`03_*.sql`, `04_*.sql`), once, on a fresh data volume | the ingestion jobs |
+| `bronze` | raw data as ingested, append-only | init scripts in [clickhouse/init/](clickhouse/init/) (`03_*.sql`, `04_*.sql`, `05_*.sql`), once, on a fresh data volume | the ingestion jobs |
 | `silver` | cleaned, typed, deduplicated data | dbt ([../dbt/](../dbt/)) | dbt |
 | `gold` | facts, dimensions and marts | dbt | dbt |
 
@@ -12,8 +12,7 @@ The init scripts also create the read-only account Superset uses. It can read `g
 else. All timestamps are UTC (`DateTime('UTC')`); local time (Europe/Tallinn) appears only in
 `gold.dim_interval` and `gold.mart_past_weather`.
 
-The weather and Elering electricity price tables below are described as built. The remaining
-Elering system tables at the end are still planned.
+The weather, Elering electricity price and Elering grid tables below are described as built.
 
 ```text
 open_meteo job ──INSERT──► bronze.open_meteo_weather      elering_prices job ──INSERT──► bronze.elering_prices
@@ -31,10 +30,17 @@ dbt seed (locations) ──► silver.weather_locations         dbt seed (zones)
                └────────────────┬────────────────┴────┘
                                 ▼
                        gold.mart_past_weather ──► Superset "Past weather" dashboard
+
+elering_grid job ──INSERT──► bronze.elering_system        bronze.elering_system_plan
+                                   │ dbt: read JSON paths, cast, deduplicate (latest load / snapshot)
+                            silver.elering_system         silver.elering_system_plan
+                                   └──────────────┬────────────────┘
+                                                  ▼ hourly average, renewable share
+                                           gold.fact_grid ──► gold.dim_interval (FK, by interval_key)
 ```
 
 Each Airflow pipeline builds and tests only its own data source's models plus shared
-`gold.dim_interval` using `--indirect-selection cautious` (so neither pipeline triggers the other's
+`gold.dim_interval` using `--indirect-selection cautious` (so no pipeline triggers another's
 models or cross-table `relationships` tests), serialised via the 1-slot `dbt_build` pool:
 
 - **`open_meteo_weather`**: `build_silver` builds `silver.weather_locations` and
@@ -42,6 +48,8 @@ models or cross-table `relationships` tests), serialised via the 1-slot `dbt_bui
   `gold.fact_weather`, and `gold.mart_past_weather`.
 - **`elering_prices`**: `build_silver` builds `silver.bidding_zones` and `silver.elering_prices`;
   `build_gold` builds `gold.dim_bidding_zone`, `gold.dim_interval`, and `gold.fact_price`.
+- **`elering_grid`**: `build_silver` builds `silver.elering_system` and
+  `silver.elering_system_plan`; `build_gold` builds `gold.dim_interval` and `gold.fact_grid`.
 
 ## bronze.open_meteo_weather
 
@@ -322,35 +330,136 @@ valid `dim_bidding_zone` version via `[valid_from, valid_to)`.
   `[-500, 5000]`; `fact_price_complete_interior_days` (24 hourly rows per active zone for every
   interior UTC day).
 
-## Planned: Elering system tables
-
-The bronze tables below are **planned**, not created yet. Each gets its DDL in the feature that
-loads it, and the definitions here will be updated to match then.
-
 ## bronze.elering_system
+
+Elering's actual grid feed for Estonia (`/api/system`) exactly as the ingestion job produced it.
+DDL: [clickhouse/init/05_bronze_elering_grid.sql](clickhouse/init/05_bronze_elering_grid.sql).
 
 | Name | Type | Description |
 |---|---|---|
-| id | serial int | |
-| interval_start_utc | timestamptz | Start of the market interval |
-| consumption_mw | numeric | Estonian electricity consumption |
-| production_mw | numeric | Total Estonian production |
-| renewable_production_mw | numeric | Production from renewable sources |
-| solar_production_mw | numeric | Solar production |
-| losses_mw | numeric | Grid losses |
-| system_balance_mw | numeric | Production minus consumption |
-| ac_balance_mw | numeric | Balance on the AC cross-border connections |
-| frequency_hz | numeric | Grid frequency |
-| renewable_share_pct | numeric | Portion of renewable energy being consumed |
-| loaded_at | timestampz | When the row was loaded |
+| record | JSON | The whole record as a native JSON document |
+| run_id | UUID | The run that loaded the row; copied from `record.run_id` |
+| loaded_at | DateTime('UTC') | When the run built its records; the same for every row of a run |
+
+- **Grain**: one row per delivered 5-minute row per run. The same interval repeats across runs,
+  because every hourly run re-fetches the last 48 hours. Within a run each interval is stored
+  once: Elering delivers some intervals twice with identical content (early October 2025), and
+  the job keeps one copy. Copies that differ fail the run.
+- **Keys in `record`**: `interval_start_utc`, `consumption_mw`, `production_mw`,
+  `renewable_production_mw`, `solar_production_mw`, `losses_mw`, `system_balance_mw`,
+  `ac_balance_mw`, `frequency_hz`, `run_id`, `loaded_at`. Values are average MW over the
+  interval and Hz, as delivered.
+- **What is filled**: `frequency_hz` on every row. The other values only on rows that start a
+  quarter hour. Before 27 November 2025 they are filled only on rows that start a full hour,
+  except `solar_production_mw`, which is delivered per quarter hour throughout.
+  `solar_production_mw` arrives about a day late. `losses_mw` is delivered empty. Elering does not deliver a renewable share; it is derived
+  in `gold.fact_grid`.
+- **Append-only**: the job only inserts. One run is one `INSERT`, so its rows all appear or none
+  do. Partitioned by month of `loaded_at`, sorted by `(loaded_at, run_id)`.
+- **Freshness**: dbt warns when the newest `loaded_at` is more than 3 hours old.
 
 ## bronze.elering_system_plan
 
+Elering's plan feed for Estonia (`/api/system/with-plan`) as ingested. Same DDL file.
+
 | Name | Type | Description |
 |---|---|---|
-| id | serial int | |
-| interval_start_utc | timestamptz | Start of the market interval |
-| series_type | varschar | Real or plan |
-| consumption_mw | numeric | Actual or planned electricity consumption |
-| production_mw | numeric | Actual or planned production |
-| loaded_at | timestampz | When the row was loaded |
+| record | JSON | The whole record as a native JSON document |
+| run_id | UUID | The run that loaded the row; copied from `record.run_id` |
+| retrieved_at | DateTime('UTC') | When the run fetched the plan; identifies the plan version, because the feed has none |
+| loaded_at | DateTime('UTC') | When the run built its records |
+
+- **Grain**: one row per interval per series type per run. Every run is one snapshot of the plan
+  and all snapshots are kept, so plan revisions stay visible here.
+- **Keys in `record`**: `interval_start_utc`, `series_type` (`plan`, or `actual` for Elering's
+  `real` series), `consumption_mw`, `production_mw`, `retrieved_at`, `run_id`, `loaded_at`.
+- A backfill holds one plan version per past interval: Elering only serves its latest plan.
+- **Append-only**, partitioned by month of `loaded_at`, sorted by
+  `(retrieved_at, loaded_at, run_id)`. Freshness as above.
+
+## silver.elering_system
+
+Bronze actual values, typed and deduplicated. Rebuilt in full on every dbt run.
+
+| Name | Type | Description |
+|---|---|---|
+| interval_start_utc | DateTime('UTC') | Start of the interval |
+| consumption_mw | Nullable(Float64) | Consumption, average MW; `NULL` if delivered outside 0 to 3000 |
+| production_mw | Nullable(Float64) | Total production, average MW; `NULL` if delivered outside 0 to 3000 |
+| renewable_production_mw | Nullable(Float64) | Renewable production, average MW; `NULL` if delivered outside 0 to 3000 |
+| solar_production_mw | Nullable(Float64) | Solar production, average MW; `NULL` if delivered outside 0 to 3000 or not published yet |
+| losses_mw | Nullable(Float64) | Grid losses as delivered; in practice `NULL` |
+| system_balance_mw | Nullable(Float64) | System balance, MW; can be negative; `NULL` if delivered outside -3000 to 3000 |
+| ac_balance_mw | Nullable(Float64) | Balance on the AC cross-border connections, MW; can be negative; `NULL` if delivered outside -3000 to 3000 |
+| frequency_hz | Nullable(Float64) | Grid frequency at the interval start, Hz |
+| run_id | UUID | The run whose load supplied the row |
+| loaded_at | DateTime('UTC') | When that load was made |
+
+- **Grain**: one row per `interval_start_utc`, at the delivered resolution: a quarter hour.
+  Before 27 November 2025 only solar production is delivered per quarter hour and the other
+  values per hour, so the rows between full hours carry solar production alone there. The
+  latest `loaded_at` wins, and the largest `run_id`
+  breaks a tie. This is what makes re-running a window idempotent.
+- **Left out** (they stay in bronze): the 5-minute rows with only the frequency filled, and rows
+  without a usable interval start.
+- **Cleaning**: a value outside its plausible band becomes `NULL` and the rest of the row is
+  kept. The tests use the same bands, so a faulty provider value cannot fail a build.
+- **Tests**: the grain is unique; `interval_start_utc`, `run_id` and `loaded_at` are not null;
+  consumption and production values are within 0 to 3000, balances within -3000 to 3000.
+
+## silver.elering_system_plan
+
+Bronze plan snapshots, typed and reduced to the latest snapshot per interval.
+
+| Name | Type | Description |
+|---|---|---|
+| interval_start_utc | DateTime('UTC') | Start of the interval |
+| series_type | LowCardinality(String) | `plan` or `actual` |
+| consumption_mw | Nullable(Float64) | Planned or measured consumption, average MW |
+| production_mw | Nullable(Float64) | Planned or measured production, average MW |
+| retrieved_at | DateTime('UTC') | When the winning snapshot was fetched |
+| run_id | UUID | The run whose load supplied the row |
+| loaded_at | DateTime('UTC') | When that load was made |
+
+- **Grain**: one row per (`interval_start_utc`, `series_type`). The latest `retrieved_at` wins,
+  then `loaded_at`, then the largest `run_id`. Earlier plan versions stay in bronze.
+- **Left out**: intervals for which the latest snapshot has neither value (the unpublished end of
+  the plan window), and rows without a usable key.
+- **Tests**: the grain is unique; keys, `retrieved_at`, `run_id` and `loaded_at` are not null;
+  `series_type` is `plan` or `actual`; both values are within 0 to 3000 (values outside become
+  `NULL` in this model).
+
+## gold.fact_grid
+
+Estonian grid values per hour, measured and planned.
+
+| Name | Type | Description |
+|---|---|---|
+| interval_key | UInt64 | Foreign key to `dim_interval` (`YYYYMMDDhhmm`) |
+| interval_start_utc | DateTime('UTC') | Start of the hour; kept for range filters without a join |
+| series_type | LowCardinality(String) | `actual` or `plan` |
+| consumption_mw | Nullable(Float64) | Consumption, average MW over the hour |
+| production_mw | Nullable(Float64) | Total production, average MW over the hour |
+| renewable_production_mw | Nullable(Float64) | Renewable production, average MW; `NULL` for plan rows |
+| solar_production_mw | Nullable(Float64) | Solar production, average MW; `NULL` for plan rows and for the most recent day |
+| system_balance_mw | Nullable(Float64) | System balance, average MW; `NULL` for plan rows |
+| ac_balance_mw | Nullable(Float64) | AC cross-border balance, average MW; `NULL` for plan rows |
+| renewable_share_pct | Nullable(Float64) | Derived: 100 × `renewable_production_mw` / `production_mw` of the hour |
+| loaded_at | DateTime('UTC') | When the newest value of the hour was loaded into bronze |
+
+- **Grain**: one row per 60-minute interval per `series_type`, Estonia only.
+- **Sources**: `actual` rows come from `silver.elering_system` (the actual feed), which has every
+  measure; the plan feed's own actual series stays in silver. `plan` rows come from the latest
+  plan snapshot in `silver.elering_system_plan` and only have consumption and production.
+- **Aggregation**: quarter-hour values are averaged to the hour. The average MW over one hour
+  equals the hour's energy in MWh, so daily energy is `sum(consumption_mw)` with factor 1.
+  An hour with fewer than four delivered quarter hours is the average of those it has.
+- **`renewable_share_pct`** is `NULL` for plan rows, for hours without production, and when
+  renewable production exceeds production.
+- **Storage**: rebuilt in full from silver on every run, into a `MergeTree` sorted by the grain
+  `(series_type, interval_start_utc)`, like `fact_price`. Queries need no `FINAL`, and it is not
+  allowed on a plain `MergeTree`.
+- **Tests**: the grain is unique; keys are not null; `series_type` is `actual` or `plan`; every
+  `interval_key` exists in `dim_interval`; MW values are within 0 to 3000 (balances −3000 to
+  3000) and the share within 0 to 100. Silver already enforces these bands, so the tests guard
+  the transformation, not the provider.

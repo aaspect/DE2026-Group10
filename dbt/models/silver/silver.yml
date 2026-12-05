@@ -141,3 +141,133 @@ models:
         description: UTC timestamp when the winning bronze load was made.
         data_tests:
           - not_null
+
+  - name: elering_system
+    description: >
+      Measured Estonian grid values from bronze.elering_system, typed and deduplicated. Grain:
+      one row per interval start, at the resolution Elering delivers: a quarter hour. Before
+      27 November 2025 only solar production is delivered per quarter hour and the other values
+      per hour, so the rows between full hours carry solar production alone there. When bronze
+      holds an interval more than once, the row with the latest `loaded_at` is kept, and the
+      largest `run_id` breaks a tie. The 5-minute rows on which only the grid frequency is
+      filled, and rows without a usable interval start, are left out; they stay in bronze.
+      Values outside what the grid can physically show (consumption and production outside 0 to
+      3000 MW, balances outside -3000 to 3000 MW) are set to NULL and the rest of the row is
+      kept, so the range tests below cannot fail on a faulty provider value.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [interval_start_utc]
+    columns:
+      - name: interval_start_utc
+        description: Start of the interval the values refer to, UTC.
+        data_tests:
+          - not_null
+      - name: consumption_mw
+        description: Consumption, average MW over the interval. NULL if delivered outside 0 to 3000.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0
+                max_value: 3000
+      - name: production_mw
+        description: Total Estonian production, average MW. NULL if delivered outside 0 to 3000 MW.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0
+                max_value: 3000
+      - name: renewable_production_mw
+        description: Renewable production, average MW. NULL if delivered outside 0 to 3000.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0
+                max_value: 3000
+      - name: solar_production_mw
+        description: >
+          Solar production, average MW. Published about a day later than the other values, so
+          it is NULL for the most recent intervals. NULL if delivered outside 0 to 3000 MW.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0
+                max_value: 3000
+      - name: losses_mw
+        description: Grid losses, MW, as delivered. Elering delivers the field empty, so it is NULL.
+      - name: system_balance_mw
+        description: System balance, MW. Can be negative. NULL if delivered outside -3000 to 3000.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: -3000
+                max_value: 3000
+      - name: ac_balance_mw
+        description: >
+          Balance on the AC cross-border connections, MW. Can be negative. NULL if delivered
+          outside -3000 to 3000 MW.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: -3000
+                max_value: 3000
+      - name: frequency_hz
+        description: Grid frequency at the interval start, Hz, as delivered.
+      - name: run_id
+        description: The run whose load supplied this row (the winning load).
+        data_tests:
+          - not_null
+      - name: loaded_at
+        description: When the winning load was made, UTC.
+        data_tests:
+          - not_null
+
+  - name: elering_system_plan
+    description: >
+      Planned and measured consumption and production from bronze.elering_system_plan, typed
+      and deduplicated. Grain: one row per interval start and series type. Only the latest plan
+      snapshot of each interval is kept (latest `retrieved_at`, then `loaded_at`, then largest
+      `run_id`); earlier snapshots stay in bronze. Intervals for which the latest snapshot has
+      neither value, and rows without a usable key, are left out.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [interval_start_utc, series_type]
+    columns:
+      - name: interval_start_utc
+        description: Start of the interval the values refer to, UTC.
+        data_tests:
+          - not_null
+      - name: series_type
+        description: "`plan` (Elering's plan series) or `actual` (Elering's `real` series)."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [plan, actual]
+      - name: consumption_mw
+        description: Planned or measured consumption, average MW. NULL if delivered outside 0 to 3000 MW.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0
+                max_value: 3000
+      - name: production_mw
+        description: Planned or measured production, average MW. NULL if delivered outside 0 to 3000 MW.
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0
+                max_value: 3000
+      - name: retrieved_at
+        description: When the winning snapshot was fetched, UTC; identifies the plan version.
+        data_tests:
+          - not_null
+      - name: run_id
+        description: The run whose load supplied this row (the winning load).
+        data_tests:
+          - not_null
+      - name: loaded_at
+        description: When the winning load was made, UTC.
+        data_tests:
+          - not_null

@@ -113,8 +113,8 @@ with DAG(
             "Runs `dbt build --select dim_location dim_interval fact_weather mart_past_weather "
             "--indirect-selection cautious`: weather gold dimensions/facts, calendar-generated "
             "`dim_interval`, `mart_past_weather`, and their tests (excluding electricity price "
-            "models and tests). Serialised via the `dbt_build` pool. A failing test skips the "
-            f"models downstream of it, which keep their last good data. {NO_RETRIES_NOTE}"
+            "and grid models and tests). Serialised via the `dbt_build` pool. A failing test "
+            f"skips the models downstream of it, which keep their last good data. {NO_RETRIES_NOTE}"
         ),
     )
     check_bronze_freshness = BashOperator(

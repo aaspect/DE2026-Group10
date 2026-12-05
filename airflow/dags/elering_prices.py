@@ -114,9 +114,9 @@ with DAG(
         doc_md=(
             "Runs `dbt build --select dim_bidding_zone dim_interval fact_price "
             "--indirect-selection cautious`: `dim_bidding_zone`, calendar-generated "
-            "`dim_interval`, `fact_price`, and their tests (excluding weather models and tests). "
-            "Serialised via the `dbt_build` pool. A failing test skips downstream models, which "
-            f"keep their last good data. {NO_RETRIES_NOTE}"
+            "`dim_interval`, `fact_price`, and their tests (excluding weather and grid models "
+            "and tests). Serialised via the `dbt_build` pool. A failing test skips downstream "
+            f"models, which keep their last good data. {NO_RETRIES_NOTE}"
         ),
     )
 

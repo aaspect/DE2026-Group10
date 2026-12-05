@@ -174,3 +174,86 @@ SELECT throwIf(
 FROM gold.fact_price
 WHERE zone_key = 1
   AND interval_start_utc = '2025-09-30 21:00:00';
+
+-- Grid: checks on the tables dbt built from bronze_elering_system.jsonl (14 bronze rows, two
+-- overlapping runs) and bronze_elering_system_plan.jsonl (10 bronze rows, two plan snapshots).
+
+-- Silver keeps one row per interval that carries values: the frequency-only 5-minute row and
+-- the row without an interval start stay in bronze, and the overlap of the two runs counts once.
+-- The 2025 quarter-hour row that carries only solar production is kept.
+SELECT throwIf(count() != 9, 'silver.elering_system must hold 9 rows')
+FROM silver.elering_system;
+
+-- Where the two runs overlap, the later load wins: it corrected consumption (1014, stored as
+-- Int64 in bronze) and brought the solar value the first run did not have yet.
+SELECT throwIf(count() != 1, 'the overlapping quarter hour must carry the later load')
+FROM silver.elering_system
+WHERE interval_start_utc = '2026-11-20 10:15:00'
+  AND consumption_mw = 1014
+  AND solar_production_mw = 34
+  AND loaded_at = '2026-11-21 11:20:00';
+
+-- A value outside its plausible band becomes NULL and the rest of its row is kept: the negative
+-- consumption at 12:00 and the absurd AC balance (99999) at 13:00.
+SELECT throwIf(count() != 2, 'out-of-band values must be NULL in silver, their rows kept')
+FROM silver.elering_system
+WHERE (
+    interval_start_utc = '2026-11-20 12:00:00' AND consumption_mw IS NULL AND production_mw = 700
+) OR (
+    interval_start_utc = '2026-11-20 13:00:00' AND ac_balance_mw IS NULL AND consumption_mw = 900
+);
+
+-- The latest plan snapshot wins, an interval only the earlier snapshot has is kept, and the
+-- unpublished interval at the end of the window is left out: 5 plan rows and 2 actual rows.
+SELECT throwIf(
+    countIf(series_type = 'plan') != 5
+    OR countIf(series_type = 'actual') != 2
+    OR countIf(interval_start_utc = '2026-11-20 10:00:00' AND consumption_mw = 1000) != 2
+    OR countIf(interval_start_utc = '2026-11-22 10:00:00') != 0,
+    'silver.elering_system_plan must hold the latest snapshot per interval and series'
+)
+FROM silver.elering_system_plan;
+
+-- fact_grid has one row per hour per series: 5 actual hours and 2 plan hours.
+SELECT throwIf(
+    countIf(series_type = 'actual') != 5 OR countIf(series_type = 'plan') != 2,
+    'fact_grid must hold 5 actual and 2 plan rows'
+)
+FROM gold.fact_grid;
+
+-- Four quarter hours become their hourly average, and the renewable share is derived from the
+-- hourly renewable production and production (100 * 415 / 915).
+SELECT throwIf(count() != 1, 'the 10:00 actual hour must be the average of its quarter hours')
+FROM gold.fact_grid
+WHERE series_type = 'actual'
+  AND interval_key = 202611201000
+  AND consumption_mw = 1016
+  AND production_mw = 915
+  AND solar_production_mw = 34.5
+  AND round(renewable_share_pct, 2) = 45.36;
+
+-- Before 27 November 2025 the hourly values pass through unchanged, while solar production,
+-- delivered per quarter hour, is averaged over the rows the hour has (0 and 2).
+SELECT throwIf(count() != 1, 'the 2025 hour must keep its hourly values and average its solar')
+FROM gold.fact_grid
+WHERE series_type = 'actual'
+  AND interval_key = 202511201000
+  AND consumption_mw = 950
+  AND solar_production_mw = 1;
+
+-- No share without production, and none when renewable production exceeds production.
+SELECT throwIf(count() != 2, 'the renewable share must be NULL when it cannot be derived')
+FROM gold.fact_grid
+WHERE series_type = 'actual'
+  AND interval_key IN (202611201100, 202611201300)
+  AND renewable_share_pct IS NULL;
+
+-- Plan rows carry consumption and production only.
+SELECT throwIf(count() != 1, 'the 10:00 plan hour must be the average of the latest snapshot')
+FROM gold.fact_grid
+WHERE series_type = 'plan'
+  AND interval_key = 202611201000
+  AND consumption_mw = 1012
+  AND production_mw = 906
+  AND renewable_production_mw IS NULL
+  AND renewable_share_pct IS NULL;
