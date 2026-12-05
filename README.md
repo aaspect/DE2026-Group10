@@ -83,3 +83,37 @@ Environment overrides are documented in [ingestion/.env.example](ingestion/.env.
   docker compose exec -T airflow airflow dags trigger elering_prices --conf '{"start_date": "2025-09-29", "end_date": "2025-10-02"}'
   ```
 - Both `open_meteo_weather` and `elering_prices` serialise their `build_silver` and `build_gold` tasks through the 1-slot `dbt_build` Airflow pool (provisioned automatically on startup in [airflow/entrypoint.sh](airflow/entrypoint.sh)) so shared models like `gold.dim_interval` never collide.
+
+## Airflow DAGs and dbt lineage
+
+  Successful runs in Airflow (graph view):
+
+  **Weather (`open_meteo_weather`)**
+  ![open_meteo_weather
+  DAG](docs/img/airflow_open_meteo_weather.png)
+
+  **Electricity prices (`elering_prices`)**
+  ![elering_prices DAG](docs/img/airflow_elering_prices.png)
+
+  **Grid (`elering_grid`)**
+  ![elering_grid DAG](docs/img/airflow_elering_grid.png)
+
+  **dbt lineage (bronze → silver → gold)**
+  ![dbt lineage](docs/img/dbt_lineage.png)
+
+## Analytical queries
+
+All queries run on the gold layer: [docs/examples.sql](docs/examples.sql). Results are saved in [docs/md/](docs/md/).
+
+1. **Cheapest 3-hour window for 10 kWh (EE, 2026-09-15)**: [SQL](docs/examples.sql#L1) · [result](docs/md/query1.md)
+   Cheapest window started at 14:00 local time, 75.10 €/MWh; 10 kWh costs €0.75.
+2. **Weather vs price and renewable production**: [SQL](docs/examples.sql#L23) · [result](docs/md/query2.md)
+   Wind and radiation track renewable (0.80) and solar production (0.92) closely, but lower the price only weakly (−0.32, −0.29).
+3. **Daily consumption vs same weekday last year and 4-week average**: [SQL](docs/examples.sql#L46) · [result](docs/md/query3.md)
+   Early December consumption (26–29k MWh/day) is above both last year and the 4-week average.
+4. **Best hours to sell to the grid, per season**: [SQL](docs/examples.sql#L67) · [result](docs/md/query4.md)
+   Evenings (18:00–22:00) are the most expensive in spring, summer and autumn; winter peaks at 09:00–10:00 and 17:00, at about 170 €/MWh.
+5. **Plan accuracy vs actual, by month and hour**: [SQL](docs/examples.sql#L84) · [result](docs/md/query5.md)
+   Typical plan error is about 60 MW; it is largest around midday from spring to autumn, up to 235 MW (October, 14:00).
+6. **Renewable potential by month**: [SQL](docs/examples.sql#L97) · [result](docs/md/query6.md)
+   Radiation peaks in June–July around 13:00–14:00; wind is strongest in December (5.1 m/s) and weakest in June (3.2 m/s).
