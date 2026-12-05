@@ -33,6 +33,146 @@ kept, so LLM use is documented where the work itself is recorded:
 - **Other work** (grid pipeline, analytics queries, report): described in the pull requests that
   added it and in the project report.
 
+## Quick Start for Testers
+
+Follow these steps to run the whole project on your own computer, from an empty machine to
+query results. It takes about 15 minutes, most of it the first image build.
+
+### 1. Install the prerequisites
+
+- **Docker Desktop** (macOS, Windows) or Docker Engine with Compose v2 (Linux). In Docker
+  Desktop, open Settings → Resources and give it at least 4 GB of memory (8 GB is comfortable).
+- **git** and **make**. On macOS, run `xcode-select --install` if they are missing. On Windows,
+  run every command below inside WSL 2 (Ubuntu), with Docker Desktop's WSL integration on.
+- Free ports `8080`, `8088`, `8123` and `5432`. If one is taken, change it in `.env` in step 3.
+
+Check that Docker is running:
+
+```bash
+docker compose version
+```
+
+### 2. Get the code
+
+```bash
+git clone https://github.com/aaspect/DE2026-Group10.git
+```
+
+```bash
+cd DE2026-Group10
+```
+
+### 3. Create the settings file
+
+```bash
+cp .env.example .env
+```
+
+The values in `.env` are local placeholders and need no changes. On Linux, also add your user
+id so files written by Airflow belong to you:
+
+```bash
+echo "AIRFLOW_UID=$(id -u)" >> .env
+```
+
+### 4. Start the stack
+
+```bash
+make up
+```
+
+The first run builds the Airflow and Superset images, which takes several minutes. The command
+returns when Postgres, ClickHouse, Airflow and Superset all report healthy. Check with:
+
+```bash
+make ps
+```
+
+### 5. Load the data
+
+The three pipelines are paused when the stack starts. Switch them on:
+
+```bash
+docker compose exec airflow airflow dags unpause open_meteo_weather
+```
+
+```bash
+docker compose exec airflow airflow dags unpause elering_prices
+```
+
+```bash
+docker compose exec airflow airflow dags unpause elering_grid
+```
+
+Switching a pipeline on starts its latest scheduled run right away. Then load history, so every
+example query has data. The queries need about 13 months of prices and grid data. Set
+`end_date` to today's date (UTC) and `start_date` to about 13 months earlier:
+
+```bash
+docker compose exec airflow airflow dags trigger open_meteo_weather --conf '{"archive": true}'
+```
+
+```bash
+docker compose exec airflow airflow dags trigger elering_prices --conf '{"start_date": "2025-11-01", "end_date": "2026-12-05"}'
+```
+
+```bash
+docker compose exec airflow airflow dags trigger elering_grid --conf '{"start_date": "2025-11-01", "end_date": "2026-12-05"}'
+```
+
+### 6. Watch the runs
+
+Open Airflow at <http://localhost:8080> and log in with `admin` / `admin`. Each pipeline should
+show its runs turning green within a few minutes. The pipelines take turns on the dbt steps,
+so one may wait in the queue while another builds. Click a run and open the **Graph** view to see
+each task.
+
+### 7. Check the data
+
+```bash
+docker compose exec clickhouse clickhouse-client --user pipeline --password pipeline --query "SELECT database, name, total_rows FROM system.tables WHERE database IN ('bronze', 'silver', 'gold') ORDER BY database, name"
+```
+
+Every gold table should have rows. With the dates above, `gold.fact_price` holds about 38,000
+rows (4 bidding zones, hourly) and `gold.fact_grid` about 19,000.
+
+### 8. Run the example queries
+
+All six analytical queries from [docs/examples.sql](docs/examples.sql) in one go:
+
+```bash
+docker compose exec -T clickhouse clickhouse-client --user pipeline --password pipeline --multiquery --format PrettyCompactMonoBlock < docs/examples.sql
+```
+
+Queries 1 and 4 should match the results in [Analytical queries](#analytical-queries). The
+others can differ. Query 3 moves with today's date. Queries 2 and 6 use observed weather, and a
+fresh stack only has the last 7 days of it, while the saved results were run on a different
+weather history.
+
+### 9. Open the dashboard
+
+Open Superset at <http://localhost:8088>, log in with `admin` / `admin`, and open
+**Dashboards → Past weather**. It shows the last 7 days of observed weather.
+
+### 10. Stop or clean up
+
+```bash
+make down
+```
+
+This stops the stack and keeps the data, so `make up` brings it back as it was. To delete all
+data and start from scratch, run `make reset` instead.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `make up` fails with a port already in use | Change `AIRFLOW_PORT`, `SUPERSET_PORT`, `CLICKHOUSE_HTTP_PORT` or `POSTGRES_PORT` in `.env`, then run `make up` again. |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until it says it is running. |
+| A container stops or restarts during a run | Docker is short of memory. Raise it in Docker Desktop → Settings → Resources. |
+| A pipeline run fails | In Airflow, open the failed task and read its log. A failed ingest is often a temporary provider problem: trigger the run again. |
+| A table does not exist after updating the code | New bronze tables are only created on a fresh data volume. Run `make reset`, then repeat from step 4. |
+
 ## Running the Stack
 
 The stack runs locally with Docker Compose or Podman Compose (Postgres, ClickHouse, Airflow + dbt, Superset).
@@ -64,6 +204,7 @@ make up                # build, start, and wait until all services are healthy
 ## Pipelines & Documentation
 
 - **Weather pipeline (Open-Meteo)**: [docs/weather.md](docs/weather.md)
+- **Electricity prices pipeline (Elering)**: [docs/prices.md](docs/prices.md)
 - **Grid pipeline (Elering)**: [docs/grid.md](docs/grid.md)
 - **Data dictionary**: bronze, silver, gold, and mart schemas — [infra/README.md](infra/README.md)
 - **Warehouse DDL & models**: ClickHouse init scripts in [infra/clickhouse/init/](infra/clickhouse/init/) and dbt models in [dbt/models/](dbt/models/)
