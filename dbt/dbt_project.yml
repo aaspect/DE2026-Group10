@@ -32,3 +32,12 @@ seeds:
           longitude: Float64
           zone_code: LowCardinality(String)
           location_role: LowCardinality(String)
+      bidding_zones:
+        +column_types:
+          zone_key: UInt32
+          zone_code: LowCardinality(String)
+          zone_name: String
+          mtu_minutes: UInt8
+          valid_from: String
+          valid_to: Nullable(String)
+          is_current: Bool

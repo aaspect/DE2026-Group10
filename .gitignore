@@ -227,3 +227,10 @@ dbt/.user.yml
 airflow/logs/
 ingestion/output/
 /skills/
+
+# Spec Kit: keep only spec.md, plan.md, and research.md for human review
+/specs/**
+!/specs/*/
+!/specs/*/spec.md
+!/specs/*/plan.md
+!/specs/*/research.md

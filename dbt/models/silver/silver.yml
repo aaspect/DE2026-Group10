@@ -98,3 +98,46 @@ models:
         description: When the winning load was made, UTC.
         data_tests:
           - not_null
+
+  - name: elering_prices
+    description: >
+      Day-ahead Elering electricity prices, typed, cleaned, and deduplicated from
+      bronze.elering_prices at delivered market resolution (60-minute pre-switch, 15-minute
+      post-switch). Grain: one row per (zone_code, interval_start_utc). When bronze holds the same
+      key more than once, the row with the latest `loaded_at` is kept, and the largest `run_id`
+      breaks a tie. Negative prices down to -500 EUR/MWh and zero prices are preserved; malformed,
+      unknown-zone, or out-of-bounds bronze rows are excluded here and stay untouched in bronze.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [zone_code, interval_start_utc]
+    columns:
+      - name: zone_code
+        description: Standardized uppercase bidding zone code (`EE`, `FI`, `LV`, `LT`).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [EE, FI, LV, LT]
+      - name: interval_start_utc
+        description: Start of the delivered market interval, UTC.
+        data_tests:
+          - not_null
+      - name: price_eur_mwh
+        description: >
+          Day-ahead spot electricity price in EUR/MWh within [-500, 5000]. Negative and zero values
+          are preserved untouched.
+        data_tests:
+          - not_null
+          - within_range:
+              arguments:
+                min_value: -500
+                max_value: 5000
+      - name: run_id
+        description: Run identifier of the winning bronze load.
+        data_tests:
+          - not_null
+      - name: loaded_at
+        description: UTC timestamp when the winning bronze load was made.
+        data_tests:
+          - not_null

@@ -7,12 +7,18 @@
 #}
 {{ config(materialized='table', engine='MergeTree()', order_by='interval_start_utc') }}
 
-with bounds as (
+with silver_intervals as (
+    select interval_start_utc from {{ ref('open_meteo_weather') }}
+    union all
+    select interval_start_utc from {{ ref('elering_prices') }}
+),
+
+bounds as (
     select
         toDateTime(toStartOfYear(min(interval_start_utc)), 'UTC') as range_start,
         toDateTime(toStartOfYear(max(interval_start_utc)) + interval 1 year, 'UTC') as range_end,
         count() as silver_rows
-    from {{ ref('open_meteo_weather') }}
+    from silver_intervals
 ),
 
 hours as (

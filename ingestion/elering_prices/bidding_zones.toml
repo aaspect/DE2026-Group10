@@ -1,0 +1,38 @@
+# Configured bidding zones for Elering day-ahead electricity prices and their Market Time Unit
+# (MTU) transition from 60-minute to 15-minute intervals at 2025-09-30T22:00:00Z (00:00 CEST /
+# 01:00 EEST on 1 October 2025).
+#
+# This file is the source of truth: update dbt/seeds/silver/bidding_zones.csv whenever it changes.
+# ingestion/tests/elering_prices/test_bidding_zones_seed.py fails when the two differ.
+
+[[zones]]
+code = "EE"
+name = "Estonia"
+historical_mtu_minutes = 60
+current_mtu_minutes = 15
+valid_from = "1970-01-01T00:00:00Z"
+mtu_switch_utc = "2025-09-30T22:00:00Z"
+
+[[zones]]
+code = "FI"
+name = "Finland"
+historical_mtu_minutes = 60
+current_mtu_minutes = 15
+valid_from = "1970-01-01T00:00:00Z"
+mtu_switch_utc = "2025-09-30T22:00:00Z"
+
+[[zones]]
+code = "LV"
+name = "Latvia"
+historical_mtu_minutes = 60
+current_mtu_minutes = 15
+valid_from = "1970-01-01T00:00:00Z"
+mtu_switch_utc = "2025-09-30T22:00:00Z"
+
+[[zones]]
+code = "LT"
+name = "Lithuania"
+historical_mtu_minutes = 60
+current_mtu_minutes = 15
+valid_from = "1970-01-01T00:00:00Z"
+mtu_switch_utc = "2025-09-30T22:00:00Z"
