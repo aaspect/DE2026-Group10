@@ -102,6 +102,7 @@ with DAG(
 
     build_gold = BashOperator(
         task_id="build_gold",
+        # Scoped to prices gold; dim_interval is needed for fact_price's FK test and fresh DBs.
         bash_command=f"{DBT} build {PROJECT} --select dim_bidding_zone dim_interval fact_price",
         retries=0,
         pool="dbt_build",
