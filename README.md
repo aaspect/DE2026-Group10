@@ -71,20 +71,19 @@ make up                # build, start, and wait until all services are healthy
 
 ## Airflow DAGs and dbt lineage
 
-  Successful runs in Airflow (graph view):
+Successful runs in Airflow (graph view):
 
-  **Weather (`open_meteo_weather`)**
-  ![open_meteo_weather
-  DAG](docs/img/airflow_open_meteo_weather.png)
+**Weather (`open_meteo_weather`)**
+![open_meteo_weather DAG](docs/img/airflow_open_meteo_weather.png)
 
-  **Electricity prices (`elering_prices`)**
-  ![elering_prices DAG](docs/img/airflow_elering_prices.png)
+**Electricity prices (`elering_prices`)**
+![elering_prices DAG](docs/img/airflow_elering_prices.png)
 
-  **Grid (`elering_grid`)**
-  ![elering_grid DAG](docs/img/airflow_elering_grid.png)
+**Grid (`elering_grid`)**
+![elering_grid DAG](docs/img/airflow_elering_grid.png)
 
-  **dbt lineage (bronze → silver → gold)**
-  ![dbt lineage](docs/img/dbt_lineage.png)
+**dbt lineage (bronze → silver → gold)**
+![dbt lineage](docs/img/dbt_lineage.png)
 
 ## Analytical queries
 
